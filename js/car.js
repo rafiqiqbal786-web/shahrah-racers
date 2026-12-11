@@ -204,7 +204,7 @@ function paintMaterial(colorIndex, finishIndex) {
 
 // Returns a car facing +z with its wheels on y = 0. build: see DEFAULT_BUILD in data.js (defaults to the factory look).
 // userData: wheels (spin on x), steer (front pivots, turn on y), tail (brake light material), radius,
-// eye (bonnet camera position), flames (nitro flame meshes), len and wid in metres.
+// eye (bonnet camera position), flames (nitro flame meshes), paint (body paint material), len and wid in metres.
 export function buildCar(def, build = factoryBuild(def)) {
   const shape = { ...SHAPE, ...def.shape }, { L, W, H, hood, deck, rakeF, rakeR, nose, belt, ride, wheel: R, haunch, mid } = shape;
   const half = L / 2, w = W / 2, cowl = half - L * hood, tail = -half + L * deck, rise = H - belt;
@@ -218,7 +218,7 @@ export function buildCar(def, build = factoryBuild(def)) {
   const tailLamp = new THREE.MeshStandardMaterial({ color: 0x7a0a0a, emissive: 0xff1010, emissiveIntensity: 0.6, roughness: 0.3 });
   const rimMaterial = new THREE.MeshStandardMaterial({ color: RIM_COLORS[build.rimColor].hex, roughness: 0.25, metalness: 0.9 });
   const caliper = new THREE.MeshStandardMaterial({ color: CALIPER_COLORS[build.caliper].hex, roughness: 0.4, metalness: 0.3 });
-  const plate = new THREE.MeshBasicMaterial({ map: plateTexture(def.plate) });
+  const plate = new THREE.MeshBasicMaterial({ map: plateTexture(build.plate || def.plate) });
 
   // Plan width, bonnet/deck height and floor height along the car.
   const widthAt = (z) => w * (1 - 0.1 * (1 - Math.min(1, (half - z) / 1.2)) ** 2 - 0.07 * (1 - Math.min(1, (z + half) / 0.9)) ** 2) + haunch * Math.exp(-(((z - axleR) / 0.55) ** 2));
@@ -324,12 +324,16 @@ export function buildCar(def, build = factoryBuild(def)) {
     else for (const x of [0.86, 0.5]) parts.drum(tailLamp, 0.07, 0.05, rearX * x, rearY, back + 0.01 + (x > 0.6 ? 0.04 : 0));
     parts.slab(indicator, 0.08, 0.03, 0.04, rearX * 1.1, rearY - 0.09, -half + 0.12, 0, side * -0.9);
 
-    // Mirrors, door handles, sills.
+    // Mirrors, door handles, door seams, sills.
     const shoulder = widthAt(cowl - 0.3);
     parts.slab(trim, 0.12, 0.02, 0.05, side * (shoulder * 0.93 + 0.04), belt + 0.03, cowl - 0.3);
     parts.slab(paint, 0.07, 0.085, 0.14, side * (shoulder * 0.93 + 0.12), belt + 0.06, cowl - 0.3);
     if (!mid) for (const z of [pillar + 0.36, pillar - 0.56]) if (z > tail + 0.2) parts.slab(chrome, 0.012, 0.022, 0.13, side * (widthAt(z) * 0.985), belt - 0.11, z);
     if (mid) parts.add(trim, new THREE.PlaneGeometry(0.3, (belt - ride) * 0.26), side * (widthAt(axleR + 0.72) + 0.004), ride + (belt - ride) * 0.42, axleR + 0.72, 0, side * Math.PI / 2);
+    // Door shut lines: thin dark seams down the body side at the front and rear edge of each door.
+    for (const z of [cowl - 0.05, pillar, pillar - 0.92]) {
+      if (z > axleR + R + 0.12) parts.slab(trim, 0.008, belt - ride - 0.2, 0.012, side * (widthAt(z) * 0.996), (belt + ride) / 2 - 0.01, z);
+    }
     const sillLength = axleF - axleR - 2 * R - 0.16, sillZ = (axleF + axleR) / 2;
     if (build.skirts === 0) parts.slab(trim, 0.04, 0.05, sillLength, side * (w - 0.01), ride + 0.04, sillZ);
     if (build.skirts === 1) parts.slab(paint, 0.09, 0.1, sillLength, side * (w + 0.005), ride + 0.05, sillZ);
@@ -420,11 +424,29 @@ export function buildCar(def, build = factoryBuild(def)) {
   }
 
   car.traverse((node) => { node.castShadow = node.isMesh && node.material.blending !== THREE.AdditiveBlending; });
-  car.userData = { wheels, steer, tail: tailLamp, radius: R, eye: new THREE.Vector3(0, belt + 0.26, cowl + 0.25), flames, len: L, wid: W, lampHex };
+  car.userData = { wheels, steer, tail: tailLamp, paint, radius: R, eye: new THREE.Vector3(0, belt + 0.26, cowl + 0.25), flames, len: L, wid: W, lampHex };
   return car;
 }
 
 const SHARED = new Set([trim, carbon, mesh, chromeSlats, chrome, rubber, steel, alloy, indicator, lettering, carbonWeave, meshWeave, slats, glowSpot, tyreLetters]);
+
+// Translucent single-colour copy of a car: the time-trial ghost.
+export function buildGhost(def, build) {
+  const car = buildCar(def, build), shade = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.3, depthWrite: false });
+  car.traverse((node) => {
+    if (!node.isMesh) return;
+    const [first, ...rest] = [].concat(node.material);
+    node.visible = first.blending !== THREE.AdditiveBlending && !car.userData.flames.includes(node);
+    for (const material of [first, ...rest]) {
+      if (SHARED.has(material)) continue;
+      if (material.map && !SHARED.has(material.map)) material.map.dispose();
+      material.dispose();
+    }
+    node.material = shade;
+    node.castShadow = false;
+  });
+  return car;
+}
 
 // Frees one vehicle's own geometry, materials and textures; shared parts stay alive.
 export function disposeCar(car) {
