@@ -1,15 +1,18 @@
-import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, CHAPTERS, EVENTS, MODES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, ACHIEVEMENTS, CAMERAS, tunedStats, rating, eventPrize, levelOf, byId } from './data.js';
+import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, TIMES, WEATHERS, CHAPTERS, EVENTS, MODES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, ACHIEVEMENTS, CAMERAS, DAILY_BONUS,
+  tunedStats, rating, eventPrize, customEvent, dailyEvent, weatherChoices, levelOf, byId } from './data.js';
 import { save, persist, buildOf } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const STATS = [['Top speed', 'top', 520, ' km/h'], ['Acceleration', 'accel', 19, ''], ['Handling', 'grip', 43, ''], ['Nitro', 'nitro', 6.2, ' s']];
-const QUICK_MODES = ['race', 'duel', 'elimination', 'drift', 'pursuit', 'checkpoint', 'overtake', 'speedtrap'];
-const LAPPED = ['race', 'duel', 'drift', 'checkpoint', 'speedtrap'], GRID = ['race', 'elimination'], TIMED = { pursuit: 90, overtake: 90 };
+const QUICK_MODES = ['race', 'duel', 'drag', 'elimination', 'drift', 'pursuit', 'checkpoint', 'overtake', 'speedtrap'];
 const MPH = 0.621371;
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 const stars = (count) => '★'.repeat(count) + '☆'.repeat(3 - count);
 
 let hooks, viewed = CARS.findIndex((car) => car.id === save.car), buildTab = BUILD_TABS[0], mode = 'career', map;
+
+// Today's date in the player's own time zone, as YYYY-MM-DD.
+export const today = () => new Date().toLocaleDateString('en-CA');
 
 export function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60), rest = (seconds - minutes * 60).toFixed(2).padStart(5, '0');
@@ -67,20 +70,27 @@ function renderGarage() {
   hooks.showCar(car, build);
 }
 
-const eventLine = (e) => [byId(TRACKS, e.track).name, e.night ? 'Night' : 'Day', e.laps ? `${e.laps} laps` : e.time ? `${e.time} s` : '', e.boss === undefined ? (e.rivals ? `${e.rivals} rivals` : '') : `vs ${RIVALS[e.boss].name}`, DIFFICULTY[e.difficulty].name].filter(Boolean).join(' · ');
+const eventLine = (e) => [byId(TRACKS, e.track).name, TIMES[e.light].name, e.weather === 'clear' ? '' : WEATHERS[e.weather].name, e.laps ? `${e.laps} laps` : e.time ? `${e.time} s` : '', e.boss === undefined ? (e.rivals ? `${e.rivals} rivals` : '') : `vs ${RIVALS[e.boss].name}`, DIFFICULTY[e.difficulty].name].filter(Boolean).join(' · ');
 
 function renderEvent() {
-  const quick = mode === 'quick', kind = $('quickForm').elements.kind.value;
+  const quick = mode === 'quick', form = $('quickForm').elements, kind = form.kind.value, choices = weatherChoices(form.track.value);
+  const daily = dailyEvent(today()), played = save.daily.date === daily.daily;
+  if (form.weather.options.length !== choices.length) form.weather.innerHTML = choices.map((id) => `<option value="${id}">${WEATHERS[id].name}</option>`).join('');
   for (const tab of $('modeTabs').children) tab.classList.toggle('on', tab.dataset.mode === mode);
   $('stageList').hidden = mode !== 'career';
   $('quickForm').hidden = mode === 'career';
   for (const label of document.querySelectorAll('[data-quick]')) {
     const field = label.firstElementChild.name;
-    label.hidden = !quick || (field === 'laps' && !LAPPED.includes(kind)) || (field === 'rivals' && !GRID.includes(kind));
+    label.hidden = !quick || (field === 'laps' && !MODES[kind].lapped) || (field === 'rivals' && !MODES[kind].grid);
   }
   $('quickGoal').textContent = mode === 'career' ? '' : MODES[quick ? kind : mode].goal;
   let index = 0;
-  $('stageList').innerHTML = CHAPTERS.map((chapter) => `<h3>${chapter.name}</h3><div class="cards">${chapter.events.map((e) => {
+  const challenge = `<h3>Daily challenge</h3><div class="cards"><button class="card on" data-daily>
+      <span class="tag">${played ? stars(save.daily.stars) : 'NEW'}</span>
+      <h3>${MODES[daily.mode].name}</h3><p>${eventLine(daily)}</p><p>${MODES[daily.mode].goal}</p>
+      <p class="perk">${DAILY_BONUS}x prize today</p>
+    </button></div>`;
+  $('stageList').innerHTML = challenge + CHAPTERS.map((chapter) => `<h3>${chapter.name}</h3><div class="cards">${chapter.events.map((e) => {
     const k = index++;
     return `<button class="card" data-event="${k}">
       <span class="tag">${stars(save.stars[k] ?? 0)}</span>
@@ -97,10 +107,14 @@ export function initUI(callbacks) {
   const form = $('quickForm').elements;
   form.track.innerHTML = TRACKS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
   form.kind.innerHTML = QUICK_MODES.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join('');
-  form.kind.onchange = renderEvent;
+  form.light.innerHTML = Object.entries(TIMES).map(([id, time]) => `<option value="${id}">${time.name}</option>`).join('');
+  form.kind.onchange = form.track.onchange = renderEvent;
   $('view').innerHTML = CAMERAS.map((name, k) => `<option value="${k}">${name}</option>`).join('');
   for (const id of ['volume', 'music', 'quality', 'units', 'view', 'steering', 'tilt']) $(id).value = save[id];
-  for (const id of ['autoGas', 'vibrate']) $(id).value = save[id] ? '1' : '0';
+  for (const id of ['autoGas', 'vibrate', 'mirror']) $(id).value = save[id] ? '1' : '0';
+  $('plateText').value = save.plate;
+  $('plateText').oninput = (event) => { save.plate = event.target.value.toUpperCase(); persist(); renderGarage(); };
+  $('photoZoom').oninput = (event) => hooks.photoZoom(Number(event.target.value));
 
   document.addEventListener('click', (event) => {
     const el = event.target.closest('button');
@@ -119,6 +133,7 @@ export function initUI(callbacks) {
     if (group) { viewed = CARS.findIndex((car) => car.class === group); renderGarage(); }
     if (picked) { mode = picked; renderEvent(); }
     if (career) hooks.start(careerEvent(Number(career)));
+    if ('daily' in el.dataset) hooks.start(dailyEvent(today()));
   });
   $('carPrev').onclick = () => { viewed = (viewed + CARS.length - 1) % CARS.length; renderGarage(); };
   $('carNext').onclick = () => { viewed = (viewed + 1) % CARS.length; renderGarage(); };
@@ -126,22 +141,23 @@ export function initUI(callbacks) {
   $('carAction').onclick = () => { save.car = CARS[viewed].id; persist(); show('event'); };
   $('quickForm').onsubmit = (event) => {
     event.preventDefault();
-    const kind = mode === 'quick' ? form.kind.value : mode, lapped = LAPPED.includes(kind);
-    hooks.start({
-      mode: kind, track: form.track.value, night: form.night.value === '1', difficulty: Number(form.difficulty.value), traffic: kind !== 'trial' && kind !== 'drift',
-      laps: kind === 'trial' ? 3 : lapped ? Number(form.laps.value) : 0, rivals: GRID.includes(kind) ? Number(form.rivals.value) : kind === 'duel' ? 1 : 0,
-      time: TIMED[kind], boss: kind === 'duel' ? Math.floor(Math.random() * RIVALS.length) : undefined,
-    });
+    hooks.start(customEvent(mode === 'quick' ? form.kind.value : mode, form.track.value, form.light.value, form.weather.value, Number(form.difficulty.value), Number(form.laps.value), Number(form.rivals.value)));
   };
   const setting = (id, read) => { $(id).onchange = $(id).oninput = (event) => { save[id] = read(event.target.value); persist(); hooks.settings(); }; };
   for (const id of ['volume', 'music', 'view', 'tilt']) setting(id, Number);
   for (const id of ['quality', 'units', 'steering']) setting(id, String);
-  for (const id of ['autoGas', 'vibrate']) setting(id, (value) => value === '1');
+  for (const id of ['autoGas', 'vibrate', 'mirror']) setting(id, (value) => value === '1');
   $('pauseBtn').onclick = () => hooks.pause();
   $('resumeBtn').onclick = () => hooks.pause();
   $('restartBtn').onclick = $('resRetry').onclick = () => hooks.restart();
   $('quitBtn').onclick = $('resMenu').onclick = () => hooks.quit();
   $('resNext').onclick = () => hooks.next();
+  $('resReplay').onclick = () => hooks.replay(true);
+  $('replayBack').onclick = () => hooks.replay(false);
+  $('photoBtn').onclick = () => hooks.photo(true);
+  $('photoBack').onclick = () => hooks.photo(false);
+  $('photoSave').onclick = () => hooks.snap();
+  $('photoLook').onclick = () => { $('photoLook').textContent = `Look: ${hooks.photoLook()}`; };
   show('home');
 }
 
@@ -172,8 +188,8 @@ function drawMinimap(dots) {
   }
 }
 
-// Rev counter ring with the nitro level inside it.
-function drawDial(rpm, nitro, boost) {
+// Rev counter ring with the nitro level inside it. zone: [from, to] rev band of a perfect drag-race shift, drawn in green.
+function drawDial(rpm, nitro, boost, zone) {
   const g = $('hudDial').getContext('2d'), from = Math.PI * 0.75, sweep = Math.PI * 1.5;
   const arc = (radius, share, width, color) => {
     g.beginPath();
@@ -185,6 +201,13 @@ function drawDial(rpm, nitro, boost) {
   g.clearRect(0, 0, 220, 220);
   arc(96, 1, 14, 'rgba(10,11,14,0.55)');
   arc(96, Math.min(1, rpm), 14, rpm > 0.9 ? '#d8243c' : rpm > 0.75 ? '#f2b705' : '#f4efe4');
+  if (zone) {
+    g.beginPath();
+    g.arc(110, 110, 106, from + sweep * zone[0], from + sweep * zone[1]);
+    g.lineWidth = 5;
+    g.strokeStyle = '#2bd66a';
+    g.stroke();
+  }
   arc(80, 1, 6, 'rgba(10,11,14,0.55)');
   arc(80, nitro, 6, boost ? '#ffffff' : '#37c8ff');
 }
@@ -192,7 +215,7 @@ function drawDial(rpm, nitro, boost) {
 export function drawHud(h, dots, hint) {
   const mph = save.units === 'mph';
   $('hudPos').textContent = h.total > 1 ? `${h.position}/${h.total}` : '';
-  $('hudLap').textContent = h.laps ? `Lap ${h.lap}/${h.laps}` : `Lap ${h.lap}`;
+  $('hudLap').textContent = h.lap;
   $('hudTower').innerHTML = h.total > 1 ? h.tower.map((r) => `<li class="${r.me ? 'me' : ''}">${r.name}<span>${r.me ? '' : `${r.gap > 0 ? '+' : ''}${r.gap} m`}</span></li>`).join('') : '';
   $('hudHint').textContent = hint;
   $('hudTime').textContent = formatTime(h.time);
@@ -210,7 +233,7 @@ export function drawHud(h, dots, hint) {
   $('hudMsg').className = h.warn ? 'warn' : h.big ? '' : 'note';
   $('hud').classList.toggle('boost', h.boost);
   $('hud').classList.toggle('draft', h.draft);
-  drawDial(h.rpm, h.nitro, h.boost);
+  drawDial(h.rpm, h.nitro, h.boost, h.zone);
   drawMinimap(dots);
 }
 

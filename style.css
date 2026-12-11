@@ -4,7 +4,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 500 17px/1.35 Rajdhani, system-ui, sans-serif; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 [hidden] { display: none !important; }
 h1, h2, h3, .btn, .tabs button, #hud { font-family: Teko, Rajdhani, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
 button, select, input { font: inherit; color: inherit; }
@@ -119,8 +119,9 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 #brakePad { left: 210px; bottom: 16px; }
 #handPad { left: 270px; bottom: 16px; }
 #gasPad { right: 300px; bottom: 16px; color: var(--green); }
+#hornPad { left: 240px; bottom: 76px; }
 #nitroPad { right: 242px; bottom: 16px; color: #37c8ff; }
-@media (pointer: coarse) { #steerZone, .pedal { display: block; } #gasPad { display: none; } .manual-gas #gasPad { display: block; } }
+@media (pointer: coarse) { #steerZone, .pedal { display: block; } #gasPad { display: none; } .manual-gas #gasPad, .drag #gasPad { display: block; } }
 
 #resTable { border-collapse: collapse; min-width: min(460px, 100%); font-size: 19px; }
 #resTable td { padding: 5px 14px; border-bottom: 1px solid var(--line); }
@@ -160,3 +161,11 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
   #minimap { width: 100px; height: 100px; }
   #pauseBtn { top: 120px; }
 }
+
+/* Rear-view mirror frame (the picture is drawn by the renderer), photo mode and replay bars */
+#mirrorFrame { position: absolute; top: 112px; left: 35%; width: 30%; aspect-ratio: 3.2; border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 2px rgba(8, 9, 12, .6); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); align-self: center; margin-top: auto; }
+.toolbar label { display: flex; align-items: center; gap: 8px; }
+.toolbar .live { color: var(--red); font: 600 26px Teko, sans-serif; letter-spacing: 2px; }
+.plate { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.plate input { width: 9em; padding: 4px 8px; background: #f1efe6; color: #16171a; border: 2px solid #16171a; font: 700 16px Rajdhani, sans-serif; text-align: center; text-transform: uppercase; }

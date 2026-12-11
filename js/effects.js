@@ -69,21 +69,63 @@ class Skids {
   }
 }
 
-const SMOKE = [0.85, 0.85, 0.85], DUST = [0.62, 0.52, 0.38];
-const rearLeft = new THREE.Vector3(), rearRight = new THREE.Vector3(), side = new THREE.Vector3();
+const FALL = { rain: { count: 1500, speed: 34, streak: 0.8 }, snow: { count: 1300, speed: 2.4, streak: 0 } };
+const FALL_BOX = new THREE.Vector3(34, 20, 34);
+const wrap = (value, size) => ((value % size) + size) % size - size / 2;
+
+// Rain streaks or snowflakes in a box that follows the camera. Each drop keeps its place in the world and wraps
+// round to the far side of the box when the camera leaves it behind.
+class Fall {
+  constructor(scene, kind) {
+    const { count, speed, streak } = FALL[kind], rain = streak > 0;
+    this.count = count;
+    this.speed = speed;
+    this.streak = streak;
+    this.time = 0;
+    this.seed = Float32Array.from({ length: count * 3 }, () => Math.random());
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * (rain ? 6 : 3)), 3));
+    this.mesh = rain
+      ? new THREE.LineSegments(this.geo, new THREE.LineBasicMaterial({ color: 0xb4bfd0, transparent: true, opacity: 0.42, depthWrite: false }))
+      : new THREE.Points(this.geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, map: dot, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+
+  update(dt, eye, shown) {
+    this.mesh.visible = shown;
+    if (!shown) return;
+    this.time += dt;
+    const { seed, streak } = this, out = this.geo.attributes.position.array, sway = streak ? 0 : 1;
+    for (let k = 0, at = 0; k < this.count; k++) {
+      const x = eye.x + wrap(seed[k * 3] * FALL_BOX.x + Math.sin(this.time + k) * sway * 0.4 - eye.x, FALL_BOX.x);
+      const y = eye.y + wrap(seed[k * 3 + 1] * FALL_BOX.y - this.time * this.speed * (0.8 + seed[k * 3] * 0.4) - eye.y, FALL_BOX.y);
+      const z = eye.z + wrap(seed[k * 3 + 2] * FALL_BOX.z - eye.z, FALL_BOX.z);
+      out[at++] = x; out[at++] = y; out[at++] = z;
+      if (streak) { out[at++] = x + 0.05; out[at++] = y + streak; out[at++] = z; }
+    }
+    this.geo.attributes.position.needsUpdate = true;
+  }
+}
+
+const SMOKE = [0.85, 0.85, 0.85], DUST = [0.62, 0.52, 0.38], SPRAY = [0.72, 0.76, 0.82];
+const rearLeft = new THREE.Vector3(), rearRight = new THREE.Vector3(), side = new THREE.Vector3(), nose = new THREE.Vector3();
 
 // All of a race's particle effects, driven from the player's car each frame.
 export class Effects {
-  constructor() {
+  // fall: 'rain', 'snow' or nothing. wet: tyres throw up spray.
+  constructor(fall, wet) {
     this.group = new THREE.Group();
-    this.smoke = new Puffs(this.group, 220, 1.5, THREE.NormalBlending, 1.1);
+    this.smoke = new Puffs(this.group, 260, 1.5, THREE.NormalBlending, 1.1);
     this.sparks = new Puffs(this.group, 90, 0.22, THREE.AdditiveBlending, 0.45);
     this.skids = new Skids(this.group, 500);
+    this.fall = fall ? new Fall(this.group, fall) : null;
+    this.wet = wet;
     this.last = null;
   }
 
-  // sliding: 0..1 tyre slip, dusty: off the tarmac.
-  update(dt, mesh, sliding, dusty, speed) {
+  // sliding: 0..1 tyre slip, dusty: off the tarmac, speed in m/s, hurt: 0..1 damage, covered: under a roof.
+  update(dt, mesh, { sliding, dusty, speed, hurt, covered }, eye) {
     const { len, wid } = mesh.userData;
     mesh.updateMatrixWorld();
     mesh.localToWorld(rearLeft.set(-wid * 0.42, 0.04, -len * 0.31));
@@ -95,12 +137,16 @@ export class Effects {
       this.skids.lay(this.last[1], rearRight, side);
     }
     this.last = marking ? [rearLeft.clone(), rearRight.clone()] : null;
-    if ((sliding > 0.3 || (dusty && speed > 8)) && Math.random() < dt * 60) {
-      const from = Math.random() < 0.5 ? rearLeft : rearRight, tone = dusty ? DUST : SMOKE;
-      this.smoke.emit(from.x, from.y + 0.2, from.z, (Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2, ...tone);
+    const spray = this.wet && !covered && speed > 12, puff = (from, tone, lift) => this.smoke.emit(from.x, from.y + 0.2, from.z, (Math.random() - 0.5) * 2, lift + Math.random(), (Math.random() - 0.5) * 2, ...tone);
+    if ((sliding > 0.3 || spray || (dusty && speed > 8)) && Math.random() < dt * 60) puff(Math.random() < 0.5 ? rearLeft : rearRight, dusty ? DUST : sliding > 0.3 ? SMOKE : SPRAY, 1);
+    // A battered engine smokes from under the bonnet: grey at first, black when it is nearly done.
+    if (hurt > 0.45 && Math.random() < dt * 40 * hurt) {
+      const shade = hurt > 0.75 ? 0.08 : 0.4;
+      puff(mesh.localToWorld(nose.set(0, 0.7, len * 0.3)), [shade, shade, shade], 2);
     }
     this.smoke.update(dt);
     this.sparks.update(dt);
+    this.fall?.update(dt, eye, !covered);
   }
 
   burst(at, amount) {

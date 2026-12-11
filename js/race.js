@@ -1,11 +1,12 @@
 import * as THREE from '../lib/three.module.min.js';
-import { CARS, RIVALS, DIFFICULTY, TRACKS, TRAFFIC_SPEED, TRAFFIC_LANES, TARGETS, POLICE_CAR, factoryBuild, tunedStats, byId } from './data.js';
+import { CARS, RIVALS, DIFFICULTY, TRACKS, TIMES, WEATHERS, TRAFFIC_SPEED, TRAFFIC_LANES, TARGETS, POLICE_CAR, factoryBuild, tunedStats, byId } from './data.js';
 import { Track } from './track.js';
-import { buildCar, disposeCar, box } from './car.js';
+import { buildCar, buildGhost, disposeCar, box } from './car.js';
 import { buildTraffic } from './traffic.js';
 import { environment, dispose } from './sky.js';
 import { Effects } from './effects.js';
-import { beep, thump, chime } from './audio.js';
+import { Recorder, Director } from './replay.js';
+import { beep, thump, chime, horn, thunder } from './audio.js';
 
 const BRAKE = 26, RIVAL_BRAKE = 18, COAST = 4, COUNTDOWN = 3;
 const GEARS = [0.17, 0.3, 0.45, 0.62, 0.8, 1.2];
@@ -13,15 +14,19 @@ const TRAFFIC_PAINT = [21, 22, 24, 19, 10];
 const NEAR_MISS_BONUS = 0.6, PICKUP_BONUS = 1, PICKUPS = 6, PICKUP_REST = 8;
 const DRAFT_RANGE = 28, CHECKPOINTS = 8, TRAPS = [0.15, 0.4, 0.65, 0.9], KNOCKOUT_EVERY = 22, STUN = 2.5, MAX_COPS = 6, WRECK_TIME = 2.2;
 const VIEWS = ['chase', 'far', 'hood', 'bumper'];
+const HORN_RANGE = 70, GHOST_STEP = 0.1, SLIDE = 9;
+// Drag racing: metres to run, top speed of each gear as a share of the car's, and the rev band of a perfect shift.
+const DRAG_LENGTH = 800, DRAG_GEARS = [0.2, 0.36, 0.52, 0.68, 0.85, 1.2], DRAG_ZONE = [0.84, 0.97];
+const round = (value) => Math.round(value * 100) / 100;
 const { clamp } = THREE.MathUtils;
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const grade = (value, targets) => targets.filter((target) => value >= target).length;
-const aim = new THREE.Vector3();
+const aim = new THREE.Vector3(), spot = new THREE.Vector3();
 const canGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.7, 14), canMaterial = new THREE.MeshBasicMaterial({ color: 0x35c8ff });
 
 export class Race {
-  // config: { mode, track, night, laps (0 = endless), rivals, difficulty, traffic, time (s, timed modes), boss (rival index) }
-  // options: { shadowSize, autoGas, vibrate, view (index into the camera list) }
+  // config: { mode, track, light, weather, laps (0 = endless), rivals, difficulty, traffic, time (s, timed modes), boss (rival index) }
+  // options: { shadowSize, autoGas, vibrate, mirror, view (index into the camera list), ghost (best time-trial lap here, or null) }
   constructor(renderer, config, driver, carDef, build, options) {
     this.config = config;
     this.options = options;
@@ -30,18 +35,24 @@ export class Race {
     this.view = VIEWS[options.view];
     this.shake = this.orbit = 0;
     this.note = { text: '', until: 0 };
-    this.track = new Track(byId(TRACKS, config.track), config.night);
+    this.drag = config.mode === 'drag';
+    this.replay = null;
+    const light = TIMES[config.light], weather = WEATHERS[config.weather];
+    this.weather = weather;
+    this.track = new Track(byId(TRACKS, config.track), light, weather);
     this.scene = new THREE.Scene();
     this.scene.fog = this.track.fog;
-    this.scene.environment = environment(renderer, this.track.dome);
-    this.scene.environmentIntensity = config.night ? 1.5 : 0.7;
-    this.effects = new Effects();
+    this.scene.environment = environment(renderer, this.track.sky);
+    this.scene.environmentIntensity = light.env;
+    this.effects = new Effects(weather.fall, weather.wet === 1);
     this.scene.add(this.track.group, this.effects.group);
     this.track.sun.shadow.mapSize.setScalar(options.shadowSize);
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.4, 12000);
+    this.mirror = options.mirror ? new THREE.PerspectiveCamera(48, 3.2, 0.4, 4000) : null;
+    this.rear = null;
 
     const { mods } = driver, pace = DIFFICULTY[config.difficulty].pace, stats = tunedStats(carDef, build);
-    const top = (stats.top / 3.6) * (mods.top ?? 1), accel = stats.accel * (mods.accel ?? 1), grip = stats.grip * (mods.grip ?? 1);
+    const top = (stats.top / 3.6) * (mods.top ?? 1), accel = stats.accel * (mods.accel ?? 1), grip = stats.grip * (mods.grip ?? 1) * weather.grip;
     const cast = config.boss === undefined ? [...RIVALS].sort(() => Math.random() - 0.5).slice(0, config.rivals) : [RIVALS[config.boss]];
     this.racers = [];
     cast.forEach((who, k) => {
@@ -57,18 +68,30 @@ export class Race {
       tally: { nearMisses: 0, takedowns: 0, drift: 0, topSpeed: 0, perfectStarts: 0, draft: 0, distance: 0 },
     });
     this.player = p;
+    p.gloss = { roughness: p.mesh.userData.paint.roughness, clearcoat: p.mesh.userData.paint.clearcoat };
+    if (this.drag) {
+      for (const r of this.racers) Object.assign(r, { s: this.track.length - 8, lane: r.lat });
+      Object.assign(p, { gear: 0, shiftHeld: false });
+    }
     this.resetPlayer(this.track.place(p.s, p.lat, aim), p.lat);
     this.camH = p.h;
     const gate = this.track.length / CHECKPOINTS;
-    this.rule = { timeLeft: config.time ?? (gate / (top * 0.6)) * 1.6 + 3, allow: gate / (top * 0.6), gate: Math.floor(p.s / gate) + 1, count: 0, trapSum: 0, traps: 0, progress: 1, knockout: KNOCKOUT_EVERY, busted: 0, heat: 1 };
+    this.rule = { timeLeft: config.time ?? (gate / (top * 0.6)) * 1.6 + 3, allow: gate / (top * 0.6), gate: Math.floor(p.s / gate) + 1, count: 0, trapSum: 0, traps: 0, progress: 1, knockout: KNOCKOUT_EVERY, busted: 0, heat: 1, finishAt: p.s + DRAG_LENGTH };
     this.cops = [];
     this.traffic = config.traffic ? this.spawnTraffic() : [];
     this.pickups = config.mode === 'trial' ? [] : this.spawnPickups();
-    if (config.night) {
-      const lamp = new THREE.SpotLight(p.mesh.userData.lampHex, 500, 220, 0.5, 1, 1.1);
-      lamp.position.set(0, 0.9, 1.4);
-      lamp.target.position.set(0, -0.4, 30);
-      p.mesh.add(lamp, lamp.target);
+    this.recorder = new Recorder(this.racers.length + MAX_COPS + this.traffic.length);
+    this.director = new Director();
+    if (config.mode === 'trial') {
+      this.ghost = { best: options.ghost, lap: [], wait: 0, mesh: buildGhost(carDef, build) };
+      this.ghost.mesh.visible = false;
+      this.scene.add(this.ghost.mesh);
+    }
+    if (light.lit) {
+      this.lamp = new THREE.SpotLight(p.mesh.userData.lampHex, 500, 220, 0.5, 1, 1.1);
+      this.lamp.position.set(0, 0.9, 1.4);
+      this.lamp.target.position.set(0, -0.4, 30);
+      p.mesh.add(this.lamp, this.lamp.target);
     }
     this.update(0, null);
   }
@@ -89,7 +112,7 @@ export class Race {
       const kind = mix[Math.floor(Math.random() * mix.length)], [slow, fast] = TRAFFIC_SPEED[kind], dir = k % 5 === 4 ? -1 : 1;
       const mesh = kind === 'car' ? buildCar(CARS[k % 5], { ...factoryBuild(CARS[k % 5]), paint: TRAFFIC_PAINT[k % 5], wing: 0, hood: 0, livery: 0 }) : buildTraffic(kind, k);
       const lane = TRAFFIC_LANES[dir < 0 ? 0 : 1 + (k % 2)] * this.track.halfWidth, cruise = (slow + Math.random() * (fast - slow)) / 3.6;
-      const vehicle = { mesh, lane, lat: lane, dir, cruise, v: cruise * dir, drift: 0, passed: false, ahead: false, s: 100 + ((k + Math.random() * 0.6) / count) * (L - 300), len: mesh.userData.len, wid: mesh.userData.wid };
+      const vehicle = { mesh, lane, lat: lane, dir, cruise, v: cruise * dir, drift: 0, passed: false, ahead: false, hurry: 0, s: 100 + ((k + Math.random() * 0.6) / count) * (L - 300), len: mesh.userData.len, wid: mesh.userData.wid };
       mesh.rotation.order = 'YXZ';
       this.scene.add(mesh);
       list.push(vehicle);
@@ -132,7 +155,56 @@ export class Race {
 
   action(name) {
     if (name === 'camera') this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length];
-    if (name === 'reset' && this.state === 'racing') this.resetPlayer(this.player.loc.i, 0);
+    if (name === 'reset' && this.state === 'racing' && !this.drag) this.resetPlayer(this.player.loc.i, 0);
+    if (name === 'horn' && this.state === 'racing') this.honk();
+  }
+
+  // The horn makes traffic ahead in the player's lane pull over to the other lane.
+  honk() {
+    horn();
+    const p = this.player, lanes = TRAFFIC_LANES.slice(1).map((lane) => lane * this.track.halfWidth);
+    for (const t of this.traffic) {
+      const gap = this.lapGap(t.s - p.s);
+      if (t.dir < 0 || gap < 0 || gap > HORN_RANGE || Math.abs(t.lat - p.lat) > 2.5) continue;
+      t.lane = lanes.reduce((a, b) => (Math.abs(a - p.lat) > Math.abs(b - p.lat) ? a : b));
+      t.hurry = 2.5;
+    }
+  }
+
+  // Nitro button, or the accelerator when the car accelerates by itself (in a drag race that pedal shifts gear instead).
+  fire(input) {
+    return input.nitro || (!this.drag && this.options.autoGas && input.gas);
+  }
+
+  // Every vehicle mesh in a fixed order, with gaps where police cars have not joined yet.
+  vehicles() {
+    return [...this.racers, ...Array.from({ length: MAX_COPS }, (_, k) => this.cops[k]), ...this.traffic].map((vehicle) => vehicle?.mesh);
+  }
+
+  // Instant replay of the last half minute through the director's cameras, looping until it is switched off.
+  setReplay(on) {
+    this.replay = on ? 0 : null;
+    this.director.shot = -1;
+  }
+
+  showReplay(dt) {
+    const meshes = this.vehicles();
+    this.replay = (this.replay + dt) % this.recorder.length;
+    this.recorder.pose(this.replay, meshes);
+    for (const mesh of meshes) for (const wheel of mesh?.userData.wheels ?? []) wheel.rotation.x += dt * 40;
+    this.director.frame(this.camera, this.recorder, this.replay, this.racers.indexOf(this.player), this.player.mesh);
+    this.track.aimSun(this.player.mesh.position);
+    this.track.sky.position.copy(this.camera.position);
+  }
+
+  // Photo mode: the camera orbits the stopped car. yaw and pitch in radians, zoom in metres.
+  framePhoto({ yaw, pitch, zoom }) {
+    const at = this.player.mesh.position, flat = Math.cos(pitch) * zoom, camera = this.camera;
+    camera.position.set(at.x + Math.sin(yaw) * flat, at.y + 0.5 + Math.sin(pitch) * zoom, at.z + Math.cos(yaw) * flat);
+    camera.fov = 42;
+    camera.updateProjectionMatrix();
+    camera.lookAt(at.x, at.y + 0.5, at.z);
+    this.track.sky.position.copy(camera.position);
   }
 
   lapGap(d) {
@@ -145,6 +217,7 @@ export class Race {
   }
 
   update(dt, input) {
+    if (this.replay !== null) return this.showReplay(dt);
     const before = Math.ceil(-this.clock), p = this.player;
     this.clock += dt;
     if (this.state === 'countdown') {
@@ -158,6 +231,7 @@ export class Race {
         if (r.outAt !== undefined) continue;
         if (r !== p || this.state !== 'racing') this.driveRival(r, dt);
         else if (p.wreck > 0) this.recover(dt);
+        else if (this.drag) this.driveDrag(dt, input);
         else this.drivePlayer(dt, input);
       }
       for (const cop of this.cops) this.driveRival(cop, dt);
@@ -171,21 +245,23 @@ export class Race {
       can.mesh.visible = can.rest <= 0;
       can.mesh.rotation.y += dt * 3;
     }
-    this.effects.update(dt, p.mesh, this.manual ? Math.min(1, p.slip / 9) : 0, p.offRoad, Math.abs(p.v));
+    if (this.track.storm(dt)) thunder();
+    this.effects.update(dt, p.mesh, { sliding: this.manual ? Math.min(1, p.slip / 9) : 0, dusty: p.offRoad, speed: Math.abs(p.v), hurt: 1 - p.health / 100, covered: this.track.covered(p.loc.i) }, this.camera.position);
     this.track.aimSun(p.mesh.position);
     this.updateCamera(dt, input);
+    this.recorder.capture(dt, this.vehicles());
   }
 
   // Firing the nitro in the instant the lights go out gives a free burst of boost.
   watchLaunch(input) {
-    const p = this.player;
-    if (input.nitro && !this.nitroHeld && this.clock > -0.25 && !p.tally.perfectStarts) {
+    const p = this.player, fire = this.fire(input);
+    if (fire && !this.nitroHeld && this.clock > -0.25 && !p.tally.perfectStarts) {
       p.tally.perfectStarts = 1;
       p.free = 1.6;
       this.say('PERFECT START');
       chime();
     }
-    this.nitroHeld = input.nitro;
+    this.nitroHeld = fire;
   }
 
   drivePlayer(dt, input) {
@@ -199,7 +275,7 @@ export class Race {
 
     p.offRoad = Math.abs(p.lat) > track.halfWidth;
     p.free = Math.max(0, p.free - dt);
-    p.boost = p.free > 0 || (input.nitro && p.nitro > 0 && vf > 5);
+    p.boost = p.free > 0 || (this.fire(input) && p.nitro > 0 && vf > 5);
     if (p.free <= 0) p.nitro = p.boost ? Math.max(0, p.nitro - dt) : Math.min(p.nitroMax, p.nitro + dt * 0.15);
     p.braking = input.brake;
     this.slipstream(dt);
@@ -210,7 +286,7 @@ export class Race {
     if (vf > top) vf -= (vf - top) * 2 * dt;
     if (track.narrow[p.loc.i] && vf > 20) this.shake = Math.max(this.shake, 0.05);
     vf -= Math.sign(vf) * Math.min(Math.abs(vf), Math.abs(vl) * 0.6 * dt);
-    vl *= Math.exp(-(input.hand ? 1.5 : p.offRoad ? 4 : 9) * dt);
+    vl *= Math.exp(-(input.hand ? 1.5 : p.offRoad ? 4 : SLIDE * this.weather.grip ** 2) * dt);
     p.slip = Math.abs(vl);
     p.vx = vf * sin - vl * cos;
     p.vz = vf * cos + vl * sin;
@@ -249,6 +325,7 @@ export class Race {
     p.tally.distance += Math.abs(p.v) * dt;
     p.tally.topSpeed = Math.max(p.tally.topSpeed, p.v * 3.6);
     this.scoreDrift(dt);
+    if (this.ghost) this.runGhost(dt);
     for (const can of this.pickups) {
       if (can.rest > 0 || Math.abs(this.lapGap(can.s - p.s)) > 3.5 || Math.abs(can.lat - p.lat) > 2) continue;
       can.rest = PICKUP_REST;
@@ -256,6 +333,46 @@ export class Race {
       this.say('NITRO');
       chime();
     }
+  }
+
+  // Drag race: the car holds its lane by itself. The driver launches, shifts up in the green rev band and fires the
+  // nitro. Shifting too early bogs the engine, too late hits the limiter; a perfect shift gives a free burst of boost.
+  driveDrag(dt, input) {
+    const p = this.player, track = this.track, rpm = p.v / (p.top * DRAG_GEARS[p.gear]);
+    if (input.gas && !p.shiftHeld && p.gear < DRAG_GEARS.length - 1) {
+      const perfect = rpm >= DRAG_ZONE[0] && rpm <= DRAG_ZONE[1];
+      p.gear++;
+      if (perfect) {
+        p.free = 0.7;
+        p.style += 150;
+        chime();
+      }
+      this.say(perfect ? 'PERFECT SHIFT' : rpm < DRAG_ZONE[0] ? 'EARLY SHIFT' : 'LATE SHIFT', 0.8);
+    }
+    p.shiftHeld = input.gas;
+    p.free = Math.max(0, p.free - dt);
+    p.boost = p.free > 0 || (input.nitro && p.nitro > 0);
+    if (p.free <= 0 && p.boost) p.nitro = Math.max(0, p.nitro - dt);
+    const top = p.top * (p.boost ? 1.12 : 1), limit = p.top * DRAG_GEARS[p.gear], band = p.gear > 0 && p.v < limit * 0.4 ? 0.6 : 1.1;
+    p.v = Math.min(limit, p.v + p.accel * (p.boost ? 1.8 : 1) * band * Math.max(0, 1 - (p.v / top) ** 2) * dt);
+    p.s += p.v * dt;
+    p.loc.i = Math.floor((p.s % track.length) / track.step) % track.count;
+    p.tally.distance += p.v * dt;
+    p.tally.topSpeed = Math.max(p.tally.topSpeed, p.v * 3.6);
+  }
+
+  // Time trial ghost: records this lap ten times a second and shows the best lap so far as a translucent car.
+  runGhost(dt) {
+    const g = this.ghost, p = this.player, f = (this.clock - p.lapStart) / GHOST_STEP, k = Math.floor(f) * 4, u = f - Math.floor(f), best = g.best?.samples;
+    if (p.lap < 1) return;
+    if ((g.wait -= dt) <= 0) {
+      g.wait += GHOST_STEP;
+      g.lap.push(round(p.x), round(p.y), round(p.z), round(p.h));
+    }
+    g.mesh.visible = Boolean(best) && k + 7 < best.length;
+    if (!g.mesh.visible) return;
+    g.mesh.position.set(best[k] + (best[k + 4] - best[k]) * u, best[k + 1] + (best[k + 5] - best[k + 1]) * u, best[k + 2] + (best[k + 6] - best[k + 2]) * u);
+    g.mesh.rotation.y = best[k + 3] + wrapAngle(best[k + 7] - best[k + 3]) * u;
   }
 
   // Tucking in close behind another racer cuts the drag: more top speed and a slow nitro refill.
@@ -296,7 +413,9 @@ export class Race {
       const lap = this.clock - p.lapStart;
       if (lap < (p.bestLap ?? Infinity)) this.say('BEST LAP');
       p.bestLap = Math.min(p.bestLap ?? Infinity, lap);
+      if (this.ghost && lap < (this.ghost.best?.time ?? Infinity)) this.ghost.best = { time: lap, samples: this.ghost.lap };
     }
+    if (this.ghost) Object.assign(this.ghost, { lap: [], wait: 0 });
     p.lapStart = this.clock;
     if (this.config.laps && p.lap > this.config.laps) this.end();
     else if (p.lap === this.config.laps && p.lap > 1) this.say('FINAL LAP', 2);
@@ -305,6 +424,7 @@ export class Race {
   end() {
     this.player.tally.drift += this.player.drift.points;
     this.player.finish = this.clock;
+    this.player.boost = false;
     this.state = 'finished';
   }
 
@@ -320,10 +440,19 @@ export class Race {
     const p = this.player;
     if (p.wreck > 0 || this.state !== 'racing') return;
     p.health = Math.max(0, p.health - amount);
+    this.wear();
     if (p.health > 0) return;
     if (this.config.mode === 'pursuit') return this.end();
     p.wreck = WRECK_TIME;
     this.say('WRECKED', WRECK_TIME);
+  }
+
+  // Damage shows: the paint loses its shine and, below 40% health, a headlamp fails (the engine smoke is in effects.js).
+  wear() {
+    const p = this.player, paint = p.mesh.userData.paint, worn = 1 - p.health / 100;
+    paint.roughness = p.gloss.roughness + worn * 0.55;
+    paint.clearcoat = p.gloss.clearcoat * (1 - worn);
+    if (this.lamp) this.lamp.intensity = p.health < 40 ? 220 : 500;
   }
 
   recover(dt) {
@@ -333,11 +462,16 @@ export class Race {
     if (p.wreck > 0) return;
     this.resetPlayer(p.loc.i, 0);
     p.health = 70;
+    this.wear();
   }
 
   // Mode rules that run on the clock: knockouts, checkpoints, speed traps and the police.
   rules(dt) {
     const p = this.player, rule = this.rule, { mode, time } = this.config, L = this.track.length;
+    if (this.drag) {
+      for (const r of this.racers) if (r.finish === null && r.s >= rule.finishAt) r.finish = this.clock;
+      if (p.finish !== null) this.end();
+    }
     if (mode === 'elimination' && (rule.knockout -= dt) <= 0) {
       const active = this.standings().filter((r) => r.outAt === undefined), last = active.at(-1);
       rule.knockout = KNOCKOUT_EVERY;
@@ -402,7 +536,7 @@ export class Race {
     r.v = r.v < allow ? Math.min(allow, r.v + r.accel * Math.max(0, 1 - (r.v / top) ** 2) * dt) : Math.max(allow, r.v - RIVAL_BRAKE * dt);
 
     const edge = track.halfWidth - 1.4, look = (i + Math.round(r.v * 0.9 / track.step)) % n;
-    let target = r.isCop && Math.abs(chase) < 30 ? p.lat : clamp(track.turn[look] * 700, -1, 1) * edge * 0.7 + r.lane;
+    let target = r.isCop && Math.abs(chase) < 30 ? p.lat : this.drag ? r.lane : clamp(track.turn[look] * 700, -1, 1) * edge * 0.7 + r.lane;
     for (const list of [this.racers, this.traffic]) for (const other of list) {
       const gap = this.lapGap(other.s - r.s), horizon = 14 + other.len + Math.max(r.v * 0.25, (r.v - other.v) * 0.6);
       if (other === r || other.outAt !== undefined || (r.isCop && other === p)) continue;
@@ -422,7 +556,9 @@ export class Race {
       if (other !== t && other.dir === t.dir && gap > 0 && gap < 10 + other.len && Math.abs(other.lat - t.lat) < 2) limit = Math.min(limit, Math.abs(other.v));
     }
     t.v += clamp(limit * t.dir - t.v, -8 * dt, 8 * dt);
-    t.lat += clamp(t.lane - t.lat, -dt, dt);
+    const ease = (t.hurry > 0 ? 4 : 1) * dt;
+    t.hurry -= dt;
+    t.lat += clamp(t.lane - t.lat, -ease, ease);
     t.s += t.v * dt;
     const ahead = this.lapGap(t.s - this.player.s);
     if (Math.abs(ahead) > 40) t.passed = false;
@@ -497,19 +633,23 @@ export class Race {
   pose(r, dt) {
     const { mesh } = r, { wheels, steer, tail, flames, radius } = mesh.userData, track = this.track;
     let t, turn = 0;
-    if (r === this.player && this.state !== 'finished') {
-      t = track.tan[r.loc.i];
-      mesh.position.set(r.x, r.y, r.z);
-      mesh.rotation.y = r.h;
-      turn = -r.steer * 0.4;
+    if (r === this.player) {
       tail.emissiveIntensity = r.braking ? 4 : 0.6;
       for (const flame of flames) {
         flame.visible = r.boost;
         flame.scale.z = 0.7 + Math.random() * 0.6;
       }
+    }
+    if (r === this.player && this.state !== 'finished' && !this.drag) {
+      t = track.tan[r.loc.i];
+      mesh.position.set(r.x, r.y, r.z);
+      mesh.rotation.y = r.h;
+      turn = -r.steer * 0.4;
     } else {
       t = track.tan[track.place(r.s, r.lat, mesh.position)];
-      mesh.rotation.y = Math.atan2(t.x, t.z) - Math.atan2(r.drift, Math.max(Math.abs(r.v), 25)) + (r.dir < 0 ? Math.PI : 0) + (r.stun > 0 ? Math.sin(r.stun * 9) * 0.25 : 0);
+      // The player's own car only has a sideways drift speed once the autopilot takes over after the finish.
+      const drift = r === this.player && this.state !== 'finished' ? 0 : r.drift;
+      mesh.rotation.y = Math.atan2(t.x, t.z) - Math.atan2(drift, Math.max(Math.abs(r.v), 25)) + (r.dir < 0 ? Math.PI : 0) + (r.stun > 0 ? Math.sin(r.stun * 9) * 0.25 : 0);
     }
     if (r.isCop) r.bar.forEach((light, k) => { light.emissiveIntensity = Math.sin(this.clock * 14 + k * Math.PI) > 0 ? 6 : 0.2; });
     mesh.rotation.x = -Math.asin(t.y) * Math.cos(mesh.rotation.y - Math.atan2(t.x, t.z));
@@ -524,10 +664,15 @@ export class Race {
     camera.updateProjectionMatrix();
     this.orbit = this.state === 'countdown' ? (-this.clock / COUNTDOWN) * 2.6 : this.state === 'finished' ? this.orbit + dt * 0.5 : 0;
     const onboard = (this.view === 'hood' || this.view === 'bumper') && this.state === 'racing';
+    this.rear = onboard ? this.mirror : null;
     if (onboard) {
       mesh.updateMatrixWorld();
       mesh.localToWorld(this.view === 'hood' ? camera.position.copy(mesh.userData.eye) : camera.position.set(0, 0.55, p.len * 0.5));
       mesh.localToWorld(aim.set(0, 0.9, behind ? -40 : 40));
+      if (this.mirror) {
+        this.mirror.position.copy(camera.position);
+        this.mirror.lookAt(mesh.localToWorld(spot.set(0, 0.9, -40)));
+      }
     } else {
       const far = this.view === 'far';
       this.camH += wrapAngle(mesh.rotation.y - this.camH) * Math.min(1, dt * 6);
@@ -552,6 +697,10 @@ export class Race {
   result() {
     const p = this.player, rule = this.rule, { mode, laps } = this.config, place = this.standings().indexOf(p) + 1;
     if (mode === 'race' || mode === 'elimination') return { place, stars: Math.max(0, 4 - place), title: `Finished P${place}` };
+    if (mode === 'drag') {
+      const lost = p.finish - Math.min(...this.racers.map((r) => r.finish ?? Infinity));
+      return { place, stars: place === 1 ? 3 : lost < 0.5 ? 1 : 0, title: place === 1 ? `Drag won in ${p.finish.toFixed(2)} s` : `Beaten by ${lost.toFixed(2)} s` };
+    }
     if (mode === 'duel') return { place, stars: place === 1 ? 3 : 0, title: place === 1 ? 'Boss beaten' : 'The boss wins' };
     if (mode === 'drift') return { stars: grade(p.tally.drift, TARGETS.drift), title: `${Math.round(p.tally.drift).toLocaleString()} drift points` };
     if (mode === 'overtake') return { stars: grade(rule.count, TARGETS.overtake), title: `${rule.count} overtakes` };
@@ -583,18 +732,20 @@ export class Race {
 
   hud() {
     const p = this.player, frac = Math.abs(p.v) / p.top, shown = Math.ceil(-this.clock), order = this.standings().filter((r) => r.outAt === undefined);
-    const gear = Math.max(0, GEARS.findIndex((limit) => frac < limit)), low = gear ? GEARS[gear - 1] : 0;
+    const gear = this.drag ? p.gear : Math.max(0, GEARS.findIndex((limit) => frac < limit)), low = gear ? GEARS[gear - 1] : 0;
+    const rpm = this.drag ? Math.min(1, frac / DRAG_GEARS[gear]) : 0.25 + 0.75 * (frac - low) / (GEARS[gear] - low), lap = clamp(p.lap, 1, this.config.laps || Infinity);
     let message = '';
     if (this.state === 'countdown') message = String(shown);
     else if (this.state === 'finished') message = 'FINISH';
     else if (this.clock < 1 && this.clock >= this.note.until) message = 'GO!';
     else if (p.wrong) message = 'WRONG WAY';
     else if (this.clock < this.note.until) message = this.note.text;
+    else if (this.drag && rpm >= DRAG_ZONE[0] && gear < DRAG_GEARS.length - 1) message = 'SHIFT';
     else if (p.drift.points > 20) message = `DRIFT ${Math.round(p.drift.points)} x${1 + Math.floor(p.drift.time / 2)}`;
     return {
-      kmh: Math.abs(p.v) * 3.6, gear: gear + 1, rpm: 0.25 + 0.75 * (frac - low) / (GEARS[gear] - low), frac,
+      kmh: Math.abs(p.v) * 3.6, gear: gear + 1, rpm, zone: this.drag ? DRAG_ZONE : null,
       nitro: p.nitro / p.nitroMax, position: order.indexOf(p) + 1, total: order.length,
-      lap: clamp(p.lap, 1, this.config.laps || Infinity), laps: this.config.laps, time: Math.max(0, p.finish ?? this.clock),
+      lap: this.drag ? `${Math.max(0, Math.round(this.rule.finishAt - p.s))} m` : this.config.laps ? `Lap ${lap}/${this.config.laps}` : `Lap ${lap}`, time: Math.max(0, p.finish ?? this.clock),
       lapTime: p.lap > 0 && this.state === 'racing' ? this.clock - p.lapStart : 0, best: p.bestLap, message, warn: p.wrong || p.wreck > 0, big: this.state !== 'racing' || this.clock < 1,
       goal: this.goal(), health: p.health / 100, busted: this.rule.busted, style: Math.round(p.style), boost: p.boost, draft: p.draft,
       tower: order.slice(0, 8).map((r) => ({ name: r.name.split(' ')[0], gap: r === p ? 0 : Math.round(r.s - p.s), me: r === p })),
@@ -603,13 +754,14 @@ export class Race {
 
   sound(rpm) {
     const p = this.player;
-    return { rpm, throttle: this.manual && !p.braking ? 1 : 0.2, slip: Math.min(1, p.slip / 12), speed: Math.min(1, Math.abs(p.v) / 110), boost: p.boost, voice: p.voice, siren: this.cops.length > 0 && this.manual };
+    return { rpm, throttle: this.manual && !p.braking ? 1 : 0.2, slip: Math.min(1, p.slip / 12), speed: Math.min(1, Math.abs(p.v) / 110), boost: p.boost, voice: p.voice, siren: this.cops.length > 0 && this.manual, rain: this.weather.fall === 'rain' && !this.track.covered(p.loc.i) };
   }
 
   dispose() {
     dispose(this.track.group);
     dispose(this.effects.group);
     for (const r of [...this.racers, ...this.cops, ...this.traffic]) disposeCar(r.mesh);
+    if (this.ghost) disposeCar(this.ghost.mesh);
     this.scene.environment.dispose();
   }
 }

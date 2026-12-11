@@ -1,6 +1,6 @@
 // Synthesised sound: engine, tyre skid, wind, siren, impacts, beeps and a music loop. No audio files.
 
-let ctx, master, engine, skid, wind, siren, music;
+let ctx, master, engine, skid, wind, rain, siren, music;
 
 const TEMPO = 0.117, BASS = [55, 55, 65.4, 55, 73.4, 55, 82.4, 65.4, 55, 55, 98, 82.4, 73.4, 65.4, 55, 49];
 
@@ -45,6 +45,7 @@ export function startAudio(volume) {
   engine = { voices, filter, gain };
   skid = noiseVoice('bandpass', 1900);
   wind = noiseVoice('lowpass', 500);
+  rain = noiseVoice('highpass', 2600);
 
   siren = { osc: ctx.createOscillator(), gain: ctx.createGain() };
   siren.osc.type = 'square';
@@ -92,8 +93,8 @@ export function setVolume(volume) {
   if (master) master.gain.value = volume;
 }
 
-// rpm, throttle, slip and speed are all 0..1. voice scales the engine pitch per car. siren: police nearby.
-export function driveAudio({ rpm, throttle, slip, speed, boost, voice, siren: wail }) {
+// rpm, throttle, slip and speed are all 0..1. voice scales the engine pitch per car. siren: police nearby. rain: falling on the car.
+export function driveAudio({ rpm, throttle, slip, speed, boost, voice, siren: wail, rain: wet }) {
   if (!ctx) return;
   const now = ctx.currentTime, base = (48 + rpm * 150) * voice;
   siren.osc.frequency.setTargetAtTime(now % 1 < 0.5 ? 650 : 880, now, 0.05);
@@ -104,11 +105,12 @@ export function driveAudio({ rpm, throttle, slip, speed, boost, voice, siren: wa
   skid.gain.gain.setTargetAtTime(Math.min(0.25, slip * 0.3), now, 0.05);
   wind.gain.gain.setTargetAtTime(speed * speed * 0.3 + (boost ? 0.15 : 0), now, 0.1);
   wind.filter.frequency.setTargetAtTime(400 + speed * 1400, now, 0.1);
+  rain.gain.gain.setTargetAtTime(wet ? 0.07 + speed * 0.05 : 0, now, 0.3);
 }
 
 export function silence() {
   if (!ctx) return;
-  for (const gain of [engine.gain, skid.gain, wind.gain, siren.gain]) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+  for (const gain of [engine.gain, skid.gain, wind.gain, rain.gain, siren.gain]) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
 }
 
 export function beep(frequency, seconds) {
@@ -126,6 +128,35 @@ export function beep(frequency, seconds) {
 export function chime() {
   beep(880, 0.12);
   setTimeout(() => beep(1320, 0.18), 90);
+}
+
+// Two-tone car horn.
+export function horn() {
+  if (!ctx) return;
+  const gain = ctx.createGain(), now = ctx.currentTime;
+  gain.gain.setValueAtTime(0.14, now + 0.36);
+  gain.gain.linearRampToValueAtTime(0, now + 0.44);
+  gain.connect(master);
+  for (const frequency of [415, 520]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = frequency;
+    osc.connect(gain);
+    osc.start();
+    osc.stop(now + 0.45);
+  }
+}
+
+// Long low rumble after a lightning strike.
+export function thunder() {
+  if (!ctx) return;
+  const filter = ctx.createBiquadFilter(), gain = ctx.createGain(), source = noiseSource(), now = ctx.currentTime;
+  filter.type = 'lowpass';
+  filter.frequency.value = 140;
+  gain.gain.setValueAtTime(0.9, now + 0.3);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 3);
+  source.connect(filter).connect(gain).connect(master);
+  source.stop(now + 3.1);
 }
 
 export function thump(strength) {

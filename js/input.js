@@ -1,4 +1,4 @@
-// Driving input. The car accelerates by itself, so the driver only steers, brakes and uses nitro.
+// Driving input. By default the car accelerates by itself, so the driver only steers, brakes and uses nitro.
 // Steering comes from the keyboard, from tilting the phone, or from touching the left/right half of the screen.
 import { save } from './save.js';
 
@@ -6,7 +6,7 @@ const HOLD = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'brake', ArrowDown: 'brake',
   Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro', KeyW: 'gas', ArrowUp: 'gas', KeyB: 'back',
 };
-const TAP = { KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause' };
+const TAP = { KeyC: 'camera', KeyR: 'reset', KeyH: 'horn', Escape: 'pause', KeyP: 'pause' };
 const DEAD_ZONE = 0.12;
 
 const held = new Set(), touches = new Map();
@@ -36,6 +36,7 @@ export function initInput(onAction) {
     button.addEventListener('pointerdown', (event) => { held.add(act); button.setPointerCapture(event.pointerId); });
     for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, () => held.delete(act));
   }
+  for (const button of document.querySelectorAll('[data-tap]')) button.addEventListener('pointerdown', () => onAction(button.dataset.tap));
   const zone = document.getElementById('steerZone');
   zone.addEventListener('pointerdown', (event) => { touches.set(event.pointerId, event.clientX < innerWidth / 2 ? -1 : 1); zone.setPointerCapture(event.pointerId); });
   for (const type of ['pointerup', 'pointercancel']) zone.addEventListener(type, (event) => touches.delete(event.pointerId));
@@ -53,7 +54,7 @@ export function steeringHint() {
   return tiltActive() ? 'Tilt to steer' : 'Touch left or right side to steer';
 }
 
-// With auto-accelerate on, the gas keys and pedal fire the nitro instead. A connected gamepad adds to everything.
+// A connected gamepad adds to everything. (With auto-accelerate on, the race treats the gas control as a second nitro button.)
 export function readInput() {
   const pad = navigator.getGamepads?.().find(Boolean), press = (k) => Boolean(pad?.buttons[k]?.pressed), stick = pad?.axes[0] ?? 0;
   const keys = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
@@ -62,6 +63,6 @@ export function readInput() {
   return {
     steer: keys || touch || (Math.abs(stick) > DEAD_ZONE ? stick : 0) || (tiltActive() ? tilt : 0),
     gas, brake: held.has('brake') || press(6), hand: held.has('hand') || press(1), back: held.has('back') || press(3),
-    nitro: held.has('nitro') || press(0) || (save.autoGas && gas),
+    nitro: held.has('nitro') || press(0),
   };
 }
