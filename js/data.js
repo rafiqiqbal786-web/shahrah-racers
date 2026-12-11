@@ -237,21 +237,59 @@ export const DIFFICULTY = [
   { name: 'Hard', pace: 1 },
 ];
 
-export const STAGES = [
-  { track: 'karachi', night: false, laps: 2, rivals: 3, difficulty: 0 },
-  { track: 'swat', night: false, laps: 2, rivals: 4, difficulty: 0 },
-  { track: 'murree', night: false, laps: 2, rivals: 4, difficulty: 1 },
-  { track: 'karachi', night: true, laps: 3, rivals: 5, difficulty: 1 },
-  { track: 'naran', night: false, laps: 2, rivals: 5, difficulty: 1 },
-  { track: 'khyber', night: false, laps: 2, rivals: 5, difficulty: 1 },
-  { track: 'murree', night: true, laps: 3, rivals: 5, difficulty: 1 },
-  { track: 'swat', night: true, laps: 3, rivals: 6, difficulty: 2 },
-  { track: 'naran', night: true, laps: 3, rivals: 6, difficulty: 2 },
-  { track: 'khyber', night: true, laps: 3, rivals: 7, difficulty: 2 },
-];
+// Every way to play. goal is shown on the event card; stars come from the place or from the event's targets.
+export const MODES = {
+  race: { name: 'Race', goal: 'Finish on the podium' },
+  duel: { name: 'Duel', goal: 'Beat the boss one on one' },
+  elimination: { name: 'Elimination', goal: 'Last place is knocked out every 22 seconds' },
+  drift: { name: 'Drift', goal: 'Score drift points with the handbrake' },
+  pursuit: { name: 'Police pursuit', goal: 'Escape the police until the timer runs out' },
+  checkpoint: { name: 'Checkpoint', goal: 'Reach each checkpoint before the clock hits zero' },
+  overtake: { name: 'Overtake', goal: 'Pass traffic vehicles before time runs out' },
+  speedtrap: { name: 'Speed trap', goal: 'Hit the four speed traps of each lap flat out' },
+  trial: { name: 'Time trial', goal: 'Set your best lap on an empty road' },
+  free: { name: 'Free drive', goal: 'Cruise with traffic, no rules' },
+};
 
-export const stagePrize = (index) => 1500 + 500 * index;
-export const PRIZE_SHARE = [1, 0.6, 0.4];
+// Star targets of the score modes: drift points, vehicles overtaken, share of top speed held through the traps.
+export const TARGETS = { drift: [700, 1800, 3500], overtake: [12, 20, 28], speedtrap: [0.5, 0.64, 0.76] };
+
+// Career events in four chapters. boss: index into RIVALS for duels. All are open from the start.
+const event = (mode, track, night, laps, rivals, difficulty, extra = {}) => ({ mode, track, night, laps, rivals, difficulty, traffic: mode !== 'drift', ...extra });
+export const CHAPTERS = [
+  { name: 'Karachi Nights', events: [
+    event('race', 'karachi', false, 2, 3, 0), event('overtake', 'karachi', false, 0, 0, 0, { time: 90 }), event('drift', 'karachi', true, 2, 0, 0),
+    event('speedtrap', 'karachi', true, 2, 0, 0), event('elimination', 'karachi', true, 0, 5, 0), event('duel', 'karachi', true, 2, 1, 1, { boss: 4 }) ] },
+  { name: 'Hill Stations', events: [
+    event('race', 'murree', false, 2, 4, 1), event('checkpoint', 'murree', false, 2, 0, 1), event('drift', 'murree', true, 2, 0, 1),
+    event('pursuit', 'murree', true, 0, 0, 1, { time: 80 }), event('race', 'swat', false, 3, 5, 1), event('duel', 'swat', false, 2, 1, 1, { boss: 8 }) ] },
+  { name: 'Northern Run', events: [
+    event('race', 'naran', false, 2, 5, 1), event('speedtrap', 'naran', false, 2, 0, 1), event('elimination', 'swat', true, 0, 6, 1),
+    event('checkpoint', 'naran', true, 2, 0, 1), event('pursuit', 'naran', false, 0, 0, 2, { time: 100 }), event('duel', 'naran', true, 2, 1, 2, { boss: 2 }) ] },
+  { name: 'Khyber Kings', events: [
+    event('race', 'khyber', false, 3, 6, 2), event('overtake', 'khyber', false, 0, 0, 2, { time: 100 }), event('drift', 'khyber', true, 3, 0, 2),
+    event('elimination', 'khyber', true, 0, 7, 2), event('pursuit', 'karachi', true, 0, 0, 2, { time: 120 }), event('duel', 'khyber', true, 3, 1, 2, { boss: 11 }) ] },
+];
+export const EVENTS = CHAPTERS.flatMap((chapter) => chapter.events);
+
+export const eventPrize = (index, stars) => (stars ? Math.round((1200 + 300 * index) * [0.4, 0.6, 1][stars - 1]) : 100);
 export const QUICK_PRIZE = 500;
+export const levelOf = (xp) => 1 + Math.floor(Math.sqrt(xp / 400));
+
+// Lifetime achievements, checked against the saved stats after every event.
+export const ACHIEVEMENTS = [
+  ['First blood', 'Win a race', (s) => s.wins >= 1], ['Serial winner', 'Win 10 races', (s) => s.wins >= 10], ['Road warrior', 'Finish 25 events', (s) => s.events >= 25],
+  ['300 club', 'Reach 300 km/h', (s) => s.topSpeed >= 300], ['400 club', 'Reach 400 km/h', (s) => s.topSpeed >= 400], ['Half a thousand', 'Reach 500 km/h', (s) => s.topSpeed >= 500],
+  ['Needle threader', '50 near misses', (s) => s.nearMisses >= 50], ['Traffic surgeon', '250 near misses', (s) => s.nearMisses >= 250],
+  ['Sideways', '10,000 drift points', (s) => s.drift >= 10000], ['Drift king', '100,000 drift points', (s) => s.drift >= 100000],
+  ['Bully', '10 takedowns', (s) => s.takedowns >= 10], ['Wrecking ball', '50 takedowns', (s) => s.takedowns >= 50],
+  ['Catch me', 'Escape the police', (s) => s.escapes >= 1], ['Most wanted', 'Escape the police 10 times', (s) => s.escapes >= 10],
+  ['Tourist', 'Drive 100 km', (s) => s.distance >= 100], ['Shahrah legend', 'Drive 1,000 km', (s) => s.distance >= 1000],
+  ['Collector', 'Earn 30 career stars', (s) => s.stars >= 30], ['Perfectionist', 'Earn all 72 career stars', (s) => s.stars >= 72],
+  ['Rocket start', '10 perfect starts', (s) => s.perfectStarts >= 10], ['Slipstreamer', 'Draft for 5 minutes in total', (s) => s.draft >= 300],
+].map(([name, text, test]) => ({ name, text, test }));
+
+export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper'];
+export const POLICE_CAR = 'bavarm';
 
 export const byId = (list, id) => list.find((item) => item.id === id);

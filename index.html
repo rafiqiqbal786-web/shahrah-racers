@@ -21,9 +21,10 @@
   <nav class="stack">
     <button class="btn primary" data-go="driver">Race</button>
     <button class="btn" data-go="rivals">Rivals</button>
+    <button class="btn" data-go="profile">Profile</button>
     <button class="btn" data-go="settings">Settings</button>
   </nav>
-  <p class="wallet">Credits <b data-credits></b></p>
+  <p class="wallet">Level <b data-level></b> · Credits <b data-credits></b></p>
 </section>
 
 <section id="driver" class="screen" hidden>
@@ -56,21 +57,29 @@
   <div id="rivalList" class="cards"></div>
 </section>
 
+<section id="profile" class="screen" hidden>
+  <header><button class="back" data-go="home">Back</button><h2>Profile</h2></header>
+  <div id="profileStats" class="form"></div>
+  <div id="awardList" class="cards"></div>
+</section>
+
 <section id="event" class="screen" hidden>
   <header><button class="back" data-go="garage">Back</button><h2>Choose your race</h2></header>
   <div class="tabs" id="modeTabs">
     <button data-mode="career">Career</button>
-    <button data-mode="quick">Quick race</button>
+    <button data-mode="quick">Quick event</button>
     <button data-mode="trial">Time trial</button>
     <button data-mode="free">Free drive</button>
   </div>
-  <div id="stageList" class="cards"></div>
+  <div id="stageList"></div>
   <form id="quickForm" class="form" hidden>
+    <label data-quick>Event<select name="kind"></select></label>
     <label>Map<select name="track"></select></label>
     <label>Time<select name="night"><option value="0">Day</option><option value="1">Night</option></select></label>
     <label data-quick>Laps<select name="laps"><option>1</option><option selected>2</option><option>3</option><option>5</option></select></label>
     <label data-quick>Rivals<select name="rivals"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label>
     <label data-quick>Difficulty<select name="difficulty"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label>
+    <p id="quickGoal" class="perk"></p>
     <button class="btn primary">Start</button>
   </form>
 </section>
@@ -79,15 +88,22 @@
   <header><button class="back" data-go="home">Back</button><h2>Settings</h2></header>
   <div class="form">
     <label>Sound volume<input type="range" id="volume" min="0" max="1" step="0.05"></label>
+    <label>Music volume<input type="range" id="music" min="0" max="1" step="0.05"></label>
     <label>Graphics<select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+    <label>Speed units<select id="units"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
+    <label>Camera<select id="view"></select></label>
+    <label>Accelerator<select id="autoGas"><option value="1">Automatic</option><option value="0">Manual (W, ↑ or GAS pedal)</option></select></label>
     <label>Phone steering<select id="steering"><option value="tilt">Tilt the phone</option><option value="touch">Touch left / right</option></select></label>
+    <label>Tilt sensitivity<select id="tilt"><option value="34">Low</option><option value="24">Normal</option><option value="16">High</option></select></label>
+    <label>Vibration on impact<select id="vibrate"><option value="1">On</option><option value="0">Off</option></select></label>
   </div>
   <table class="keys">
-    <tr><td>Accelerate</td><td>Automatic</td></tr>
-    <tr><td>Steer</td><td>A D or ← →, tilt or touch on phones</td></tr>
-    <tr><td>Brake</td><td>S or ↓</td></tr>
-    <tr><td>Nitro</td><td>Shift, W or ↑</td></tr>
-    <tr><td>Handbrake (drift)</td><td>Space</td></tr>
+    <tr><td>Steer</td><td>A D or ← →, tilt or touch on phones, gamepad stick</td></tr>
+    <tr><td>Accelerate (manual mode)</td><td>W or ↑, right trigger</td></tr>
+    <tr><td>Brake</td><td>S or ↓, left trigger</td></tr>
+    <tr><td>Nitro</td><td>Shift or N (also W or ↑ in automatic mode), pad A</td></tr>
+    <tr><td>Handbrake (drift)</td><td>Space, pad B</td></tr>
+    <tr><td>Look back</td><td>B, pad Y</td></tr>
     <tr><td>Camera</td><td>C</td></tr>
     <tr><td>Reset to road</td><td>R</td></tr>
     <tr><td>Pause</td><td>Esc or P</td></tr>
@@ -96,19 +112,25 @@
 
 <section id="hud" hidden>
   <div id="steerZone"></div>
-  <div class="hud-tl"><div id="hudPos"></div><div id="hudLap"></div></div>
-  <div class="hud-tc"><div id="hudTime"></div><div id="hudBest"></div></div>
+  <div class="hud-tl"><div id="hudPos"></div><div id="hudLap"></div><ol id="hudTower"></ol></div>
+  <div class="hud-tc"><div id="hudTime"></div><div id="hudBest"></div><div id="hudGoal"></div></div>
   <canvas id="minimap" width="160" height="160"></canvas>
   <div id="hudMsg"></div>
   <div id="hudHint"></div>
-  <div class="hud-bl"><span>NITRO</span><div class="bar"><i id="hudNitro"></i></div></div>
+  <div class="hud-bl">
+    <span id="hudStyle"></span>
+    <span>DAMAGE</span><div class="bar health"><i id="hudHealth"></i></div>
+    <span id="hudBustedLabel">BUSTED</span><div class="bar busted" id="hudBustedBar"><i id="hudBusted"></i></div>
+    <span>NITRO</span><div class="bar"><i id="hudNitro"></i></div>
+  </div>
   <div class="hud-br">
-    <div id="hudGear"></div>
-    <div><div id="hudSpeed"></div><small>km/h</small></div>
-    <div class="bar rpm"><i id="hudRpm"></i></div>
+    <canvas id="hudDial" width="220" height="220"></canvas>
+    <div id="hudSpeed"></div><small id="hudUnit"></small><div id="hudGear"></div>
   </div>
   <button id="pauseBtn" aria-label="Pause">II</button>
   <button class="pedal" id="brakePad" data-act="brake">BRAKE</button>
+  <button class="pedal" id="handPad" data-act="hand">DRIFT</button>
+  <button class="pedal" id="gasPad" data-act="gas">GAS</button>
   <button class="pedal" id="nitroPad" data-act="nitro">N₂O</button>
 </section>
 
@@ -123,10 +145,11 @@
 
 <section id="results" class="screen dim" hidden>
   <h2 id="resTitle"></h2>
+  <div id="resStars"></div>
   <table id="resTable"></table>
   <p id="resReward"></p>
   <nav class="stack row">
-    <button class="btn primary" id="resNext">Next stage</button>
+    <button class="btn primary" id="resNext">Next event</button>
     <button class="btn" id="resRetry">Race again</button>
     <button class="btn" id="resMenu">Menu</button>
   </nav>
