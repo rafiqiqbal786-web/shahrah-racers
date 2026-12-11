@@ -1,0 +1,64 @@
+// Driving input. The car accelerates by itself, so the driver only steers, brakes and uses nitro.
+// Steering comes from the keyboard, from tilting the phone, or from touching the left/right half of the screen.
+import { save } from './save.js';
+
+const HOLD = {
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'brake', ArrowDown: 'brake',
+  Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyW: 'nitro', ArrowUp: 'nitro',
+};
+const TAP = { KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause' };
+const FULL_LOCK = Math.sin((24 * Math.PI) / 180);
+
+const held = new Set(), touches = new Map();
+let tilt = null;
+
+// Gravity along the screen's horizontal axis tells how far the phone is turned like a steering wheel.
+function onMotion(event) {
+  const g = event.accelerationIncludingGravity;
+  if (g?.x == null) return;
+  const angle = screen.orientation?.angle ?? 0;
+  const across = angle === 90 ? g.y : angle === 270 ? -g.y : -g.x;
+  // iOS reports gravity with the opposite sign to Android.
+  const sign = (typeof DeviceMotionEvent.requestPermission === 'function' ? -1 : 1) * (save.tiltInvert ? -1 : 1);
+  tilt = Math.max(-1, Math.min(1, (sign * across) / 9.81 / FULL_LOCK));
+}
+
+export function initInput(onAction) {
+  addEventListener('keydown', (event) => {
+    if (HOLD[event.code]) { held.add(HOLD[event.code]); event.preventDefault(); }
+    else if (TAP[event.code] && !event.repeat) onAction(TAP[event.code]);
+  });
+  addEventListener('keyup', (event) => held.delete(HOLD[event.code]));
+  addEventListener('blur', () => { held.clear(); touches.clear(); });
+  addEventListener('devicemotion', onMotion);
+
+  for (const button of document.querySelectorAll('[data-act]')) {
+    const act = button.dataset.act;
+    button.addEventListener('pointerdown', (event) => { held.add(act); button.setPointerCapture(event.pointerId); });
+    for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, () => held.delete(act));
+  }
+  const zone = document.getElementById('steerZone');
+  zone.addEventListener('pointerdown', (event) => { touches.set(event.pointerId, event.clientX < innerWidth / 2 ? -1 : 1); zone.setPointerCapture(event.pointerId); });
+  for (const type of ['pointerup', 'pointercancel']) zone.addEventListener(type, (event) => touches.delete(event.pointerId));
+}
+
+// iPhones only deliver motion data after the player allows it from a tap.
+export function requestTilt() {
+  if (typeof DeviceMotionEvent?.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {});
+}
+
+const tiltActive = () => tilt !== null && save.steering === 'tilt';
+
+export function steeringHint() {
+  if (!matchMedia('(pointer: coarse)').matches) return '';
+  return tiltActive() ? 'Tilt to steer' : 'Touch left or right side to steer';
+}
+
+export function readInput() {
+  const keys = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+  const touch = Math.max(-1, Math.min(1, [...touches.values()].reduce((sum, side) => sum + side, 0)));
+  return {
+    steer: keys || touch || (tiltActive() ? tilt : 0),
+    brake: held.has('brake'), hand: held.has('hand'), nitro: held.has('nitro'),
+  };
+}

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Shahrah Racers</title>
+<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and a classic modified car, then race rivals on roads inspired by Karachi, Naran-Kaghan, Murree, Swat and the Khyber Pass, by day or night. It has career stages, quick race, time trial, free drive, moving traffic, nitro, a speedometer HUD and a minimap. An arcade racer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<section id="home" class="screen">
+  <div class="brand">
+    <p class="kicker">Karachi · Naran · Murree · Swat · Khyber</p>
+    <h1>Shahrah <span>Racers</span></h1>
+    <p class="sub">Classic machines. Pakistani roads. Flat out.</p>
+  </div>
+  <nav class="stack">
+    <button class="btn primary" data-go="driver">Race</button>
+    <button class="btn" data-go="settings">Settings</button>
+  </nav>
+  <p class="wallet">Credits <b data-credits></b></p>
+</section>
+
+<section id="driver" class="screen" hidden>
+  <header><button class="back" data-go="home">Back</button><h2>Choose your driver</h2></header>
+  <div id="driverList" class="cards"></div>
+  <footer><button class="btn primary" data-go="garage">Next: car</button></footer>
+</section>
+
+<section id="garage" class="screen clear" hidden>
+  <header><button class="back" data-go="driver">Back</button><h2>Choose your car</h2><p class="wallet">Credits <b data-credits></b></p></header>
+  <div class="garage-panel">
+    <div class="carnav">
+      <button class="arrow" id="carPrev" aria-label="Previous car">‹</button>
+      <div><h3 id="carName"></h3><p id="carBlurb"></p></div>
+      <button class="arrow" id="carNext" aria-label="Next car">›</button>
+    </div>
+    <div id="carStats" class="stats"></div>
+    <div id="carColors" class="swatches"></div>
+    <button class="btn primary" id="carAction"></button>
+  </div>
+</section>
+
+<section id="event" class="screen" hidden>
+  <header><button class="back" data-go="garage">Back</button><h2>Choose your race</h2></header>
+  <div class="tabs" id="modeTabs">
+    <button data-mode="career">Career</button>
+    <button data-mode="quick">Quick race</button>
+    <button data-mode="trial">Time trial</button>
+    <button data-mode="free">Free drive</button>
+  </div>
+  <div id="stageList" class="cards"></div>
+  <form id="quickForm" class="form" hidden>
+    <label>Map<select name="track"></select></label>
+    <label>Time<select name="night"><option value="0">Day</option><option value="1">Night</option></select></label>
+    <label data-quick>Laps<select name="laps"><option>1</option><option selected>2</option><option>3</option><option>5</option></select></label>
+    <label data-quick>Rivals<select name="rivals"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label>
+    <label data-quick>Difficulty<select name="difficulty"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label>
+    <button class="btn primary">Start</button>
+  </form>
+</section>
+
+<section id="settings" class="screen" hidden>
+  <header><button class="back" data-go="home">Back</button><h2>Settings</h2></header>
+  <div class="form">
+    <label>Sound volume<input type="range" id="volume" min="0" max="1" step="0.05"></label>
+    <label>Graphics<select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+    <label>Phone steering<select id="steering"><option value="tilt">Tilt the phone</option><option value="touch">Touch left / right</option></select></label>
+    <label>Reverse tilt direction<input type="checkbox" id="tiltInvert"></label>
+  </div>
+  <table class="keys">
+    <tr><td>Accelerate</td><td>Automatic</td></tr>
+    <tr><td>Steer</td><td>A D or ← →, tilt or touch on phones</td></tr>
+    <tr><td>Brake</td><td>S or ↓</td></tr>
+    <tr><td>Nitro</td><td>Shift, W or ↑</td></tr>
+    <tr><td>Handbrake (drift)</td><td>Space</td></tr>
+    <tr><td>Camera</td><td>C</td></tr>
+    <tr><td>Reset to road</td><td>R</td></tr>
+    <tr><td>Pause</td><td>Esc or P</td></tr>
+  </table>
+</section>
+
+<section id="hud" hidden>
+  <div id="steerZone"></div>
+  <div class="hud-tl"><div id="hudPos"></div><div id="hudLap"></div></div>
+  <div class="hud-tc"><div id="hudTime"></div><div id="hudBest"></div></div>
+  <canvas id="minimap" width="160" height="160"></canvas>
+  <div id="hudMsg"></div>
+  <div id="hudHint"></div>
+  <div class="hud-bl"><span>NITRO</span><div class="bar"><i id="hudNitro"></i></div></div>
+  <div class="hud-br">
+    <div id="hudGear"></div>
+    <div><div id="hudSpeed"></div><small>km/h</small></div>
+    <div class="bar rpm"><i id="hudRpm"></i></div>
+  </div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+  <button class="pedal" id="brakePad" data-act="brake">BRAKE</button>
+  <button class="pedal" id="nitroPad" data-act="nitro">N₂O</button>
+</section>
+
+<section id="pause" class="screen dim" hidden>
+  <h2>Paused</h2>
+  <nav class="stack">
+    <button class="btn primary" id="resumeBtn">Resume</button>
+    <button class="btn" id="restartBtn">Restart</button>
+    <button class="btn" id="quitBtn">Quit to menu</button>
+  </nav>
+</section>
+
+<section id="results" class="screen dim" hidden>
+  <h2 id="resTitle"></h2>
+  <table id="resTable"></table>
+  <p id="resReward"></p>
+  <nav class="stack row">
+    <button class="btn primary" id="resNext">Next stage</button>
+    <button class="btn" id="resRetry">Race again</button>
+    <button class="btn" id="resMenu">Menu</button>
+  </nav>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
