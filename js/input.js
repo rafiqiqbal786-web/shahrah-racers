@@ -12,15 +12,14 @@ const FULL_LOCK = Math.sin((24 * Math.PI) / 180);
 const held = new Set(), touches = new Map();
 let tilt = null;
 
-// Gravity along the screen's horizontal axis tells how far the phone is turned like a steering wheel.
+// The phone is held like a steering wheel, so gravity lies mostly along one screen axis and swings toward the
+// other as the wheel turns. Measuring that swing against the dominant axis gives the same direction whichever
+// way up the phone is held and whichever sign the browser reports gravity with (iOS and Android differ).
 function onMotion(event) {
   const g = event.accelerationIncludingGravity;
   if (g?.x == null) return;
-  const angle = screen.orientation?.angle ?? 0;
-  const across = angle === 90 ? g.y : angle === 270 ? -g.y : -g.x;
-  // iOS reports gravity with the opposite sign to Android.
-  const sign = (typeof DeviceMotionEvent.requestPermission === 'function' ? -1 : 1) * (save.tiltInvert ? -1 : 1);
-  tilt = Math.max(-1, Math.min(1, (sign * across) / 9.81 / FULL_LOCK));
+  const swing = Math.abs(g.x) > Math.abs(g.y) ? Math.sign(g.x) * g.y : -Math.sign(g.y) * g.x;
+  tilt = Math.max(-1, Math.min(1, swing / 9.81 / FULL_LOCK));
 }
 
 export function initInput(onAction) {

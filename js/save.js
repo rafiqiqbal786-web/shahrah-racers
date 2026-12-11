@@ -3,7 +3,7 @@
 const KEY = 'shahrah-racers-save';
 const DEFAULTS = {
   credits: 0, owned: ['saif'], car: 'saif', paint: {}, driver: 'zaryab',
-  stage: 0, medals: {}, bestLap: {}, volume: 0.6, quality: 'high', steering: 'tilt', tiltInvert: false,
+  stage: 0, medals: {}, bestLap: {}, volume: 0.6, quality: 'high', steering: 'tilt',
 };
 
 function load() {

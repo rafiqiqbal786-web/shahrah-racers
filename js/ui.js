@@ -66,7 +66,6 @@ export function initUI(callbacks) {
   $('volume').value = save.volume;
   $('quality').value = save.quality;
   $('steering').value = save.steering;
-  $('tiltInvert').checked = save.tiltInvert;
 
   document.addEventListener('click', (event) => {
     const el = event.target.closest('button');
@@ -102,7 +101,6 @@ export function initUI(callbacks) {
   $('volume').oninput = (event) => { save.volume = Number(event.target.value); persist(); hooks.settings(); };
   $('quality').onchange = (event) => { save.quality = event.target.value; persist(); hooks.settings(); };
   $('steering').onchange = (event) => { save.steering = event.target.value; persist(); };
-  $('tiltInvert').onchange = (event) => { save.tiltInvert = event.target.checked; persist(); };
   $('pauseBtn').onclick = () => hooks.pause();
   $('resumeBtn').onclick = () => hooks.pause();
   $('restartBtn').onclick = $('resRetry').onclick = () => hooks.restart();
