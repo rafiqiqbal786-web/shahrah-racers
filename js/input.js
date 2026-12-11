@@ -4,10 +4,10 @@ import { save } from './save.js';
 
 const HOLD = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'brake', ArrowDown: 'brake',
-  Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyW: 'nitro', ArrowUp: 'nitro',
+  Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro', KeyW: 'gas', ArrowUp: 'gas', KeyB: 'back',
 };
 const TAP = { KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause' };
-const FULL_LOCK = Math.sin((24 * Math.PI) / 180);
+const DEAD_ZONE = 0.12;
 
 const held = new Set(), touches = new Map();
 let tilt = null;
@@ -19,7 +19,7 @@ function onMotion(event) {
   const g = event.accelerationIncludingGravity;
   if (g?.x == null) return;
   const swing = Math.abs(g.x) > Math.abs(g.y) ? Math.sign(g.x) * g.y : -Math.sign(g.y) * g.x;
-  tilt = Math.max(-1, Math.min(1, swing / 9.81 / FULL_LOCK));
+  tilt = Math.max(-1, Math.min(1, swing / 9.81 / Math.sin((save.tilt * Math.PI) / 180)));
 }
 
 export function initInput(onAction) {
@@ -53,11 +53,15 @@ export function steeringHint() {
   return tiltActive() ? 'Tilt to steer' : 'Touch left or right side to steer';
 }
 
+// With auto-accelerate on, the gas keys and pedal fire the nitro instead. A connected gamepad adds to everything.
 export function readInput() {
+  const pad = navigator.getGamepads?.().find(Boolean), press = (k) => Boolean(pad?.buttons[k]?.pressed), stick = pad?.axes[0] ?? 0;
   const keys = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
   const touch = Math.max(-1, Math.min(1, [...touches.values()].reduce((sum, side) => sum + side, 0)));
+  const gas = held.has('gas') || press(7);
   return {
-    steer: keys || touch || (tiltActive() ? tilt : 0),
-    brake: held.has('brake'), hand: held.has('hand'), nitro: held.has('nitro'),
+    steer: keys || touch || (Math.abs(stick) > DEAD_ZONE ? stick : 0) || (tiltActive() ? tilt : 0),
+    gas, brake: held.has('brake') || press(6), hand: held.has('hand') || press(1), back: held.has('back') || press(3),
+    nitro: held.has('nitro') || press(0) || (save.autoGas && gas),
   };
 }
