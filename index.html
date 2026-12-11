@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Shahrah Racers</title>
-<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and a classic modified car, then race rivals on roads inspired by Karachi, Naran-Kaghan, Murree, Swat and the Khyber Pass, by day or night. It has career stages, quick race, time trial, free drive, moving traffic, nitro, a speedometer HUD and a minimap. An arcade racer.">
+<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Naran-Kaghan, Murree, Swat and the Khyber Pass, by day or night. It has career stages, quick race, time trial, free drive, moving traffic, nitro, a speedometer HUD and a minimap. An arcade racer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -16,10 +16,11 @@
   <div class="brand">
     <p class="kicker">Karachi · Naran · Murree · Swat · Khyber</p>
     <h1>Shahrah <span>Racers</span></h1>
-    <p class="sub">Classic machines. Pakistani roads. Flat out.</p>
+    <p class="sub">Supercars and royal limousines. Pakistani roads. Flat out.</p>
   </div>
   <nav class="stack">
     <button class="btn primary" data-go="driver">Race</button>
+    <button class="btn" data-go="rivals">Rivals</button>
     <button class="btn" data-go="settings">Settings</button>
   </nav>
   <p class="wallet">Credits <b data-credits></b></p>
@@ -32,17 +33,27 @@
 </section>
 
 <section id="garage" class="screen clear" hidden>
-  <header><button class="back" data-go="driver">Back</button><h2>Choose your car</h2><p class="wallet">Credits <b data-credits></b></p></header>
+  <header><button class="back" data-go="driver">Back</button><h2>Garage</h2></header>
   <div class="garage-panel">
+    <div id="carClasses" class="chips"></div>
     <div class="carnav">
       <button class="arrow" id="carPrev" aria-label="Previous car">‹</button>
       <div><h3 id="carName"></h3><p id="carBlurb"></p></div>
       <button class="arrow" id="carNext" aria-label="Next car">›</button>
     </div>
     <div id="carStats" class="stats"></div>
-    <div id="carColors" class="swatches"></div>
-    <button class="btn primary" id="carAction"></button>
+    <div class="tabs" id="buildTabs"></div>
+    <div id="buildOptions" class="options"></div>
+    <div class="stack row">
+      <button class="btn" id="carReset">Factory look</button>
+      <button class="btn primary" id="carAction">Next: race</button>
+    </div>
   </div>
+</section>
+
+<section id="rivals" class="screen" hidden>
+  <header><button class="back" data-go="home">Back</button><h2>The rivals</h2></header>
+  <div id="rivalList" class="cards"></div>
 </section>
 
 <section id="event" class="screen" hidden>

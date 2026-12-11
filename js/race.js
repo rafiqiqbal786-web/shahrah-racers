@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { CARS, COLORS, RIVALS, DIFFICULTY, TRACKS, TRAFFIC_SPEED, TRAFFIC_LANES, byId } from './data.js';
+import { CARS, RIVALS, DIFFICULTY, TRACKS, TRAFFIC_SPEED, TRAFFIC_LANES, factoryBuild, tunedStats, byId } from './data.js';
 import { Track } from './track.js';
 import { buildCar, disposeCar } from './car.js';
 import { buildTraffic } from './traffic.js';
@@ -8,7 +8,7 @@ import { beep, thump } from './audio.js';
 
 const BRAKE = 26, RIVAL_BRAKE = 18, COUNTDOWN = 3;
 const GEARS = [0.17, 0.3, 0.45, 0.62, 0.8, 1.2];
-const CAR_SIZE = { len: 4.4, wid: 1.9 };
+const TRAFFIC_PAINT = [21, 22, 24, 19, 10];
 const NEAR_MISS_BONUS = 0.6;
 const { clamp } = THREE.MathUtils;
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -16,7 +16,7 @@ const aim = new THREE.Vector3();
 
 export class Race {
   // config: { track, night, laps (0 = endless), rivals, difficulty, traffic }
-  constructor(renderer, config, driver, carDef, paintHex, shadowSize) {
+  constructor(renderer, config, driver, carDef, build, shadowSize) {
     this.config = config;
     this.clock = -COUNTDOWN;
     this.state = 'countdown';
@@ -32,17 +32,18 @@ export class Race {
     this.track.sun.shadow.mapSize.setScalar(shadowSize);
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.4, 12000);
 
-    const { mods } = driver, pace = DIFFICULTY[config.difficulty].pace;
-    const top = (carDef.top / 3.6) * (mods.top ?? 1), accel = carDef.accel * (mods.accel ?? 1), grip = carDef.grip * (mods.grip ?? 1);
+    const { mods } = driver, pace = DIFFICULTY[config.difficulty].pace, stats = tunedStats(carDef, build);
+    const top = (stats.top / 3.6) * (mods.top ?? 1), accel = stats.accel * (mods.accel ?? 1), grip = stats.grip * (mods.grip ?? 1);
+    const cast = [...RIVALS].sort(() => Math.random() - 0.5).slice(0, config.rivals);
     this.racers = [];
-    for (let k = 0; k < config.rivals; k++) {
-      const def = CARS[Math.floor(Math.random() * CARS.length)], paint = COLORS[Math.floor(Math.random() * COLORS.length)].hex;
-      const skill = pace * (0.95 + 0.07 * (1 - k / Math.max(1, config.rivals - 1)));
-      this.addRacer(k, { name: RIVALS[k], car: def.name, mesh: buildCar(def, paint), top: top * skill, accel: accel * skill, grip: grip * skill * 0.9, lane: (k % 3 - 1) * 1.6 });
-    }
-    const p = this.addRacer(config.rivals, { name: driver.name, car: carDef.name, mesh: buildCar(carDef, paintHex), top, accel, grip, lane: 0, isPlayer: true });
+    cast.forEach((who, k) => {
+      const def = byId(CARS, who.car), skill = pace * (0.95 + who.skill + 0.05 * (1 - k / Math.max(1, cast.length - 1)));
+      this.addRacer(k, { name: who.name, car: def.name, mesh: buildCar(def, { ...factoryBuild(def), ...who.look }), top: top * skill, accel: accel * skill, grip: grip * skill * 0.9, lane: (k % 3 - 1) * 1.6 });
+    });
+    const nitro = stats.nitro * (mods.nitro ?? 1);
+    const p = this.addRacer(cast.length, { name: driver.name, car: carDef.name, mesh: buildCar(carDef, build), top, accel, grip, lane: 0, isPlayer: true });
     Object.assign(p, {
-      nitroMax: carDef.nitro * (mods.nitro ?? 1), nitro: carDef.nitro * (mods.nitro ?? 1), boost: false, steer: 0, slip: 0, lap: 0,
+      nitroMax: nitro, nitro, brake: BRAKE * stats.brake * (mods.brake ?? 1), bonus: mods.bonus ?? 1, boost: false, steer: 0, slip: 0, lap: 0,
       lapStart: 0, bestLap: null, wrong: false, braking: false, vx: 0, vz: 0, loc: { i: 0, lateral: 0, y: 0, dist: 0 },
     });
     this.player = p;
@@ -50,7 +51,7 @@ export class Race {
     this.camH = p.h;
     this.traffic = config.traffic ? this.spawnTraffic() : [];
     if (config.night) {
-      const lamp = new THREE.SpotLight(0xfff0cc, 500, 220, 0.5, 1, 1.1);
+      const lamp = new THREE.SpotLight(p.mesh.userData.lampHex, 500, 220, 0.5, 1, 1.1);
       lamp.position.set(0, 0.9, 1.4);
       lamp.target.position.set(0, -0.4, 30);
       p.mesh.add(lamp, lamp.target);
@@ -60,7 +61,7 @@ export class Race {
 
   addRacer(slot, racer) {
     const hw = this.track.halfWidth;
-    Object.assign(racer, CAR_SIZE, { s: this.track.length - 8 - slot * 6, lat: (slot % 2 ? 1 : -1) * hw * 0.42, v: 0, drift: 0, finish: null });
+    Object.assign(racer, { len: racer.mesh.userData.len, wid: racer.mesh.userData.wid, s: this.track.length - 8 - slot * 6, lat: (slot % 2 ? 1 : -1) * hw * 0.42, v: 0, drift: 0, finish: null });
     racer.mesh.rotation.order = 'YXZ';
     this.scene.add(racer.mesh);
     this.racers.push(racer);
@@ -72,9 +73,9 @@ export class Race {
     const { count, mix } = this.track.def.theme.traffic, L = this.track.length, list = [];
     for (let k = 0; k < count; k++) {
       const kind = mix[Math.floor(Math.random() * mix.length)], [slow, fast] = TRAFFIC_SPEED[kind];
-      const mesh = kind === 'car' ? buildCar(CARS[k % 5], [0xd9d6cc, 0x8d9198, 0x26272b, 0x6b1f24, 0x1f3a5c][k % 5]) : buildTraffic(kind, k);
+      const mesh = kind === 'car' ? buildCar(CARS[k % 5], { ...factoryBuild(CARS[k % 5]), paint: TRAFFIC_PAINT[k % 5], wing: 0, hood: 0, livery: 0 }) : buildTraffic(kind, k);
       const lane = TRAFFIC_LANES[k % TRAFFIC_LANES.length] * this.track.halfWidth, cruise = (slow + Math.random() * (fast - slow)) / 3.6;
-      const vehicle = { mesh, lane, lat: lane, cruise, v: cruise, drift: 0, passed: false, s: 100 + ((k + Math.random() * 0.6) / count) * (L - 300), ...(kind === 'car' ? CAR_SIZE : mesh.userData) };
+      const vehicle = { mesh, lane, lat: lane, cruise, v: cruise, drift: 0, passed: false, s: 100 + ((k + Math.random() * 0.6) / count) * (L - 300), len: mesh.userData.len, wid: mesh.userData.wid };
       mesh.rotation.order = 'YXZ';
       this.scene.add(mesh);
       list.push(vehicle);
@@ -137,7 +138,7 @@ export class Race {
     p.braking = input.brake;
     const top = p.top * (p.boost ? 1.12 : 1) * (offRoad ? 0.6 : 1);
     // The car accelerates by itself; the driver only steers, brakes and fires the nitro.
-    if (p.braking) vf = Math.max(0, vf - BRAKE * dt);
+    if (p.braking) vf = Math.max(0, vf - p.brake * dt);
     else vf += (vf < 0 ? BRAKE : p.accel * (p.boost ? 1.8 : 1) * Math.max(0, 1 - (vf / top) ** 2)) * dt;
     if (vf > top) vf -= (vf - top) * 2 * dt;
     if (track.narrow[p.loc.i] && vf > 20) this.shake = Math.max(this.shake, 0.05);
@@ -250,7 +251,7 @@ export class Race {
         // Squeezing past traffic at speed without touching it refills some nitro.
         if (ra === p && b >= racers && !rb.passed && Math.abs(ds) < reach && Math.abs(dl) < width + 1.2 && p.v - rb.v > 12) {
           rb.passed = true;
-          p.nitro = Math.min(p.nitroMax, p.nitro + NEAR_MISS_BONUS);
+          p.nitro = Math.min(p.nitroMax, p.nitro + NEAR_MISS_BONUS * p.bonus);
           this.note = { text: 'NEAR MISS', until: this.clock + 1 };
         }
         continue;
@@ -294,9 +295,13 @@ export class Race {
       mesh.rotation.y = r.h;
       turn = -r.steer * 0.4;
       tail.emissiveIntensity = r.braking ? 4 : 0.6;
+      for (const flame of mesh.userData.flames) {
+        flame.visible = r.boost;
+        flame.scale.z = 0.7 + Math.random() * 0.6;
+      }
     } else {
       t = track.tan[track.place(r.s, r.lat, mesh.position)];
-      mesh.rotation.y = Math.atan2(t.x, t.z) - Math.atan2(r.drift, Math.max(r.v, 5));
+      mesh.rotation.y = Math.atan2(t.x, t.z) - Math.atan2(r.drift, Math.max(r.v, 25));
     }
     mesh.rotation.x = -Math.asin(t.y) * Math.cos(mesh.rotation.y - Math.atan2(t.x, t.z));
     for (const pivot of steer) pivot.rotation.y = turn;

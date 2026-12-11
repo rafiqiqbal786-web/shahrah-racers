@@ -1,11 +1,11 @@
 import * as THREE from '../lib/three.module.min.js';
 import { CARS, DRIVERS, STAGES, PRIZE_SHARE, QUICK_PRIZE, stagePrize, byId } from './data.js';
-import { save, persist } from './save.js';
+import { save, persist, buildOf } from './save.js';
 import { Garage } from './garage.js';
 import { Race } from './race.js';
 import { initInput, readInput, requestTilt, steeringHint } from './input.js';
 import { startAudio, setVolume, driveAudio, silence } from './audio.js';
-import { initUI, show, drawHud, showResults, setMinimap, paintOf, formatTime } from './ui.js';
+import { initUI, show, drawHud, showResults, setMinimap, formatTime } from './ui.js';
 
 const QUALITY = { low: 0.6, medium: 1, high: Math.min(devicePixelRatio, 2) };
 const SHADOW_SIZE = { low: 1024, medium: 2048, high: 4096 };
@@ -15,11 +15,12 @@ const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const garage = new Garage(renderer);
+const garage = new Garage(renderer, () => !race);
 let race = null, config = null, paused = false, reported = false, last = performance.now();
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  garage.frame(innerWidth, innerHeight);
   for (const camera of [garage.camera, race?.camera]) {
     if (!camera) continue;
     camera.aspect = innerWidth / innerHeight;
@@ -43,7 +44,7 @@ function start(next) {
   endRace();
   config = next;
   const car = byId(CARS, save.car);
-  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, paintOf(car), SHADOW_SIZE[save.quality]);
+  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), SHADOW_SIZE[save.quality]);
   setMinimap(race.track);
   paused = reported = false;
   resize();
@@ -66,10 +67,7 @@ function report() {
   if (config.mode === 'career') {
     prize = Math.round(stagePrize(config.stage) * share);
     title = podium ? `Stage ${config.stage + 1} cleared · P${place}` : `P${place} · finish in the top 3 to advance`;
-    if (podium) {
-      save.medals[config.stage] = Math.min(save.medals[config.stage] ?? place, place);
-      save.stage = Math.max(save.stage, Math.min(config.stage + 1, STAGES.length - 1));
-    }
+    if (podium) save.medals[config.stage] = Math.min(save.medals[config.stage] ?? place, place);
   } else if (config.mode === 'quick') {
     prize = Math.round(QUICK_PRIZE * (config.difficulty + 1) * share);
   } else {
@@ -110,7 +108,7 @@ function frame(now) {
 
 initInput((action) => (action === 'pause' ? togglePause() : race?.action(action)));
 initUI({
-  showCar: (car, paint) => garage.show(car, paint),
+  showCar: (car, build) => garage.show(car, build),
   start,
   pause: togglePause,
   restart: () => start(config),
@@ -120,7 +118,7 @@ initUI({
   click: () => { startAudio(save.volume); requestTilt(); },
 });
 const saved = byId(CARS, save.car);
-garage.show(saved, paintOf(saved));
+garage.show(saved, buildOf(saved));
 addEventListener('resize', resize);
 applySettings();
 requestAnimationFrame(frame);

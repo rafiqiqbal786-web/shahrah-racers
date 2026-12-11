@@ -1,13 +1,12 @@
-import { CARS, COLORS, DRIVERS, TRACKS, STAGES, DIFFICULTY, stagePrize, byId } from './data.js';
-import { save, persist } from './save.js';
+import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, STAGES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, tunedStats, rating, stagePrize, byId } from './data.js';
+import { save, persist, buildOf } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const MEDALS = ['1st', '2nd', '3rd'];
-const STATS = [['Top speed', 'top', 420, ' km/h'], ['Acceleration', 'accel', 13, ''], ['Handling', 'grip', 32, ''], ['Nitro', 'nitro', 4, ' s']];
+const STATS = [['Top speed', 'top', 520, ' km/h'], ['Acceleration', 'accel', 19, ''], ['Handling', 'grip', 43, ''], ['Nitro', 'nitro', 6.2, ' s']];
+const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 
-let hooks, viewed = Math.max(0, CARS.findIndex((car) => car.id === save.car)), mode = 'career', map;
-
-export const paintOf = (car) => COLORS[save.paint[car.id] ?? CARS.indexOf(car) % COLORS.length].hex;
+let hooks, viewed = CARS.findIndex((car) => car.id === save.car), buildTab = BUILD_TABS[0], mode = 'career', map;
 
 export function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60), rest = (seconds - minutes * 60).toFixed(2).padStart(5, '0');
@@ -20,6 +19,7 @@ export function show(id) {
   if (id === 'driver') renderDrivers();
   if (id === 'garage') renderGarage();
   if (id === 'event') renderEvent();
+  if (id === 'rivals') renderRivals();
 }
 
 function renderDrivers() {
@@ -30,18 +30,26 @@ function renderDrivers() {
     </button>`).join('');
 }
 
+function renderRivals() {
+  $('rivalList').innerHTML = RIVALS.map((r) => `
+    <div class="card">
+      <h3>${r.name}</h3><p>${r.city} · ${r.line}</p><p class="perk">Drives the ${byId(CARS, r.car).name}</p>
+    </div>`).join('');
+}
+
 function renderGarage() {
-  const car = CARS[viewed], owned = save.owned.includes(car.id), paint = paintOf(car);
+  const car = CARS[viewed], build = buildOf(car), stats = tunedStats(car, build);
+  $('carClasses').innerHTML = CLASSES.map((name) => `<button data-class="${name}" class="${name === car.class ? 'on' : ''}">${name}</button>`).join('');
   $('carName').textContent = car.name;
-  $('carBlurb').textContent = car.blurb;
+  $('carBlurb').textContent = `${car.class} · Rating ${rating(stats)} · ${car.blurb}`;
   $('carStats').innerHTML = STATS.map(([label, key, max, unit]) =>
-    `<span>${label}</span><div class="bar"><i style="width:${(car[key] / max) * 100}%"></i></div><span>${car[key]}${unit}</span>`).join('');
-  $('carColors').innerHTML = COLORS.map((c, k) =>
-    `<button data-paint="${k}" class="${c.hex === paint ? 'on' : ''}" style="background:#${c.hex.toString(16).padStart(6, '0')}" aria-label="${c.name}"></button>`).join('');
-  const action = $('carAction');
-  action.textContent = owned ? 'Next: race' : `Buy for ${car.price.toLocaleString()}`;
-  action.disabled = !owned && save.credits < car.price;
-  hooks.showCar(car, paint);
+    `<span>${label}</span><div class="bar"><i style="width:${(stats[key] / max) * 100}%"></i></div><span>${Math.round(stats[key] * 10) / 10}${unit}</span>`).join('');
+  $('buildTabs').innerHTML = BUILD_TABS.map((tab) => `<button data-tab="${tab}" class="${tab === buildTab ? 'on' : ''}">${tab}</button>`).join('');
+  $('buildOptions').innerHTML = BUILD_OPTIONS.filter((option) => option.tab === buildTab).map((option) => `
+    <div><span>${option.label}</span><div class="${option.colors ? 'swatches' : 'chips'}">${(option.colors ?? option.choices).map((choice, k) => option.colors
+      ? `<button data-opt="${option.key}" data-val="${k}" class="${build[option.key] === k ? 'on' : ''}" style="background:${k || choice.hex ? css(choice.hex) : 'none'}" aria-label="${choice.name}" title="${choice.name}"></button>`
+      : `<button data-opt="${option.key}" data-val="${k}" class="${build[option.key] === k ? 'on' : ''}">${choice}</button>`).join('')}</div></div>`).join('');
+  hooks.showCar(car, build);
 }
 
 function renderEvent() {
@@ -50,9 +58,9 @@ function renderEvent() {
   $('quickForm').hidden = mode === 'career';
   for (const label of document.querySelectorAll('[data-quick]')) label.hidden = mode !== 'quick';
   $('stageList').innerHTML = STAGES.map((stage, k) => {
-    const locked = k > save.stage, medal = save.medals[k];
-    return `<button class="card ${locked ? 'locked' : ''}" data-stage="${k}" ${locked ? 'disabled' : ''}>
-      <span class="tag">${locked ? 'Locked' : medal ? MEDALS[medal - 1] : ''}</span>
+    const medal = save.medals[k];
+    return `<button class="card" data-stage="${k}">
+      <span class="tag">${medal ? MEDALS[medal - 1] : ''}</span>
       <h3>Stage ${k + 1}</h3><p>${byId(TRACKS, stage.track).name} · ${stage.night ? 'Night' : 'Day'}</p>
       <p>${stage.laps} laps · ${stage.rivals} rivals · ${DIFFICULTY[stage.difficulty].name}</p>
       <p class="perk">Prize ${stagePrize(k).toLocaleString()}</p>
@@ -71,25 +79,24 @@ export function initUI(callbacks) {
     const el = event.target.closest('button');
     if (!el) return;
     hooks.click();
-    const { go, driver, paint, stage, mode: tab } = el.dataset;
+    const { go, driver, opt, val, tab, class: group, stage, mode: picked } = el.dataset;
     if (go) show(go);
     if (driver) { save.driver = driver; persist(); renderDrivers(); }
-    if (paint) { save.paint[CARS[viewed].id] = Number(paint); persist(); renderGarage(); }
-    if (tab) { mode = tab; renderEvent(); }
+    if (opt) {
+      const id = CARS[viewed].id;
+      save.builds[id] = { ...save.builds[id], [opt]: Number(val) };
+      persist();
+      renderGarage();
+    }
+    if (tab) { buildTab = tab; renderGarage(); }
+    if (group) { viewed = CARS.findIndex((car) => car.class === group); renderGarage(); }
+    if (picked) { mode = picked; renderEvent(); }
     if (stage) hooks.start({ mode: 'career', stage: Number(stage), traffic: true, ...STAGES[stage] });
   });
   $('carPrev').onclick = () => { viewed = (viewed + CARS.length - 1) % CARS.length; renderGarage(); };
   $('carNext').onclick = () => { viewed = (viewed + 1) % CARS.length; renderGarage(); };
-  $('carAction').onclick = () => {
-    const car = CARS[viewed], owned = save.owned.includes(car.id);
-    if (!owned) {
-      save.credits -= car.price;
-      save.owned.push(car.id);
-    }
-    save.car = car.id;
-    persist();
-    show(owned ? 'event' : 'garage');
-  };
+  $('carReset').onclick = () => { delete save.builds[CARS[viewed].id]; persist(); renderGarage(); };
+  $('carAction').onclick = () => { save.car = CARS[viewed].id; persist(); show('event'); };
   $('quickForm').onsubmit = (event) => {
     event.preventDefault();
     const f = event.target.elements, quick = mode === 'quick';
