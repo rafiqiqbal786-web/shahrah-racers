@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Shahrah Racers</title>
-<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Naran-Kaghan, Murree, Swat and the Khyber Pass, by day or night. It has career stages, quick race, time trial, free drive, moving traffic, nitro, a speedometer HUD and a minimap. An arcade racer.">
+<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="view"></canvas>
+<canvas id="stage"></canvas>
 
 <section id="home" class="screen">
   <div class="brand">
@@ -43,6 +43,7 @@
       <button class="arrow" id="carNext" aria-label="Next car">›</button>
     </div>
     <div id="carStats" class="stats"></div>
+    <label class="plate">Number plate<input id="plateText" maxlength="8" placeholder="Factory plate" autocomplete="off"></label>
     <div class="tabs" id="buildTabs"></div>
     <div id="buildOptions" class="options"></div>
     <div class="stack row">
@@ -75,7 +76,8 @@
   <form id="quickForm" class="form" hidden>
     <label data-quick>Event<select name="kind"></select></label>
     <label>Map<select name="track"></select></label>
-    <label>Time<select name="night"><option value="0">Day</option><option value="1">Night</option></select></label>
+    <label>Time<select name="light"></select></label>
+    <label>Weather<select name="weather"></select></label>
     <label data-quick>Laps<select name="laps"><option>1</option><option selected>2</option><option>3</option><option>5</option></select></label>
     <label data-quick>Rivals<select name="rivals"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label>
     <label data-quick>Difficulty<select name="difficulty"><option value="0">Easy</option><option value="1" selected>Medium</option><option value="2">Hard</option></select></label>
@@ -96,6 +98,7 @@
     <label>Phone steering<select id="steering"><option value="tilt">Tilt the phone</option><option value="touch">Touch left / right</option></select></label>
     <label>Tilt sensitivity<select id="tilt"><option value="34">Low</option><option value="24">Normal</option><option value="16">High</option></select></label>
     <label>Vibration on impact<select id="vibrate"><option value="1">On</option><option value="0">Off</option></select></label>
+    <label>Rear-view mirror (bonnet and bumper cameras)<select id="mirror"><option value="0">Off</option><option value="1">On</option></select></label>
   </div>
   <table class="keys">
     <tr><td>Steer</td><td>A D or ← →, tilt or touch on phones, gamepad stick</td></tr>
@@ -105,6 +108,8 @@
     <tr><td>Handbrake (drift)</td><td>Space, pad B</td></tr>
     <tr><td>Look back</td><td>B, pad Y</td></tr>
     <tr><td>Camera</td><td>C</td></tr>
+    <tr><td>Horn (traffic moves over)</td><td>H or the HORN button</td></tr>
+    <tr><td>Shift up (drag race)</td><td>W or ↑, right trigger, SHIFT button</td></tr>
     <tr><td>Reset to road</td><td>R</td></tr>
     <tr><td>Pause</td><td>Esc or P</td></tr>
   </table>
@@ -115,6 +120,7 @@
   <div class="hud-tl"><div id="hudPos"></div><div id="hudLap"></div><ol id="hudTower"></ol></div>
   <div class="hud-tc"><div id="hudTime"></div><div id="hudBest"></div><div id="hudGoal"></div></div>
   <canvas id="minimap" width="160" height="160"></canvas>
+  <div id="mirrorFrame" hidden></div>
   <div id="hudMsg"></div>
   <div id="hudHint"></div>
   <div class="hud-bl">
@@ -130,6 +136,7 @@
   <button id="pauseBtn" aria-label="Pause">II</button>
   <button class="pedal" id="brakePad" data-act="brake">BRAKE</button>
   <button class="pedal" id="handPad" data-act="hand">DRIFT</button>
+  <button class="pedal" id="hornPad" data-tap="horn">HORN</button>
   <button class="pedal" id="gasPad" data-act="gas">GAS</button>
   <button class="pedal" id="nitroPad" data-act="nitro">N₂O</button>
 </section>
@@ -138,6 +145,7 @@
   <h2>Paused</h2>
   <nav class="stack">
     <button class="btn primary" id="resumeBtn">Resume</button>
+    <button class="btn" id="photoBtn">Photo mode</button>
     <button class="btn" id="restartBtn">Restart</button>
     <button class="btn" id="quitBtn">Quit to menu</button>
   </nav>
@@ -151,8 +159,23 @@
   <nav class="stack row">
     <button class="btn primary" id="resNext">Next event</button>
     <button class="btn" id="resRetry">Race again</button>
+    <button class="btn" id="resReplay">Replay</button>
     <button class="btn" id="resMenu">Menu</button>
   </nav>
+</section>
+
+<section id="photo" class="screen clear" hidden>
+  <div class="toolbar">
+    <span>Drag to turn the camera</span>
+    <label>Zoom<input type="range" id="photoZoom" min="3.5" max="16" step="0.1" value="7"></label>
+    <button class="btn" id="photoLook">Look: Natural</button>
+    <button class="btn primary" id="photoSave">Save photo</button>
+    <button class="btn" id="photoBack">Back</button>
+  </div>
+</section>
+
+<section id="replay" class="screen clear" hidden>
+  <div class="toolbar"><span class="live">REPLAY</span><button class="btn" id="replayBack">Back to results</button></div>
 </section>
 
 <script type="module" src="js/main.js"></script>

@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
-import { CARS, DRIVERS, EVENTS, ACHIEVEMENTS, QUICK_PRIZE, eventPrize, levelOf, byId } from './data.js';
-import { save, persist, buildOf } from './save.js';
+import { CARS, DRIVERS, EVENTS, ACHIEVEMENTS, PHOTO_FILTERS, QUICK_PRIZE, DAILY_BONUS, eventPrize, levelOf, byId } from './data.js';
+import { save, persist, buildOf, loadGhost, storeGhost } from './save.js';
 import { Garage } from './garage.js';
 import { Race } from './race.js';
 import { initInput, readInput, requestTilt, steeringHint } from './input.js';
@@ -10,13 +10,16 @@ import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime
 const QUALITY = { low: 0.6, medium: 1, high: Math.min(devicePixelRatio, 2) };
 const SHADOW_SIZE = { low: 1024, medium: 2048, high: 4096 };
 const RESULTS_DELAY = 2.5;
+const MIRROR = { top: 112, left: 0.35, width: 0.3, aspect: 3.2 };
 
-const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('stage'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const garage = new Garage(renderer, () => !race);
-let race = null, config = null, paused = false, reported = false, last = performance.now();
+const canvas = renderer.domElement;
+// photo: the photo-mode camera ({ yaw, pitch, zoom, look }) while it is open. ghost: the stored best lap a time trial started with.
+let race = null, config = null, paused = false, reported = false, photo = null, ghost = null, last = performance.now();
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -45,36 +48,84 @@ function start(next) {
   endRace();
   config = next;
   const car = byId(CARS, save.car);
-  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), { shadowSize: SHADOW_SIZE[save.quality], autoGas: save.autoGas, vibrate: save.vibrate, view: save.view });
+  ghost = config.mode === 'trial' ? loadGhost(config.track) : null;
+  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), { shadowSize: SHADOW_SIZE[save.quality], autoGas: save.autoGas, vibrate: save.vibrate, mirror: save.mirror, view: save.view, ghost });
   setMinimap(race.track);
   paused = reported = false;
+  document.body.classList.toggle('drag', config.mode === 'drag');
+  document.getElementById('gasPad').textContent = config.mode === 'drag' ? 'SHIFT' : 'GAS';
   resize();
   show('hud');
 }
 
 function togglePause() {
   if (!race || reported) return;
+  if (photo) return setPhoto(false);
   paused = !paused;
   show(paused ? 'pause' : 'hud');
   if (paused) silence();
+}
+
+// Photo mode: the paused race seen through a camera the player drags round the car.
+function setPhoto(on) {
+  photo = on ? { yaw: race.player.mesh.rotation.y + 2.4, pitch: 0.2, zoom: 7, look: 0 } : null;
+  canvas.style.filter = '';
+  show(on ? 'photo' : 'pause');
+}
+
+function nextLook() {
+  photo.look = (photo.look + 1) % PHOTO_FILTERS.length;
+  canvas.style.filter = PHOTO_FILTERS[photo.look][1];
+  return PHOTO_FILTERS[photo.look][0];
+}
+
+// Saves the current view, with the chosen look and the game's name in the corner, as a picture file.
+function snap() {
+  const picture = document.createElement('canvas'), g = picture.getContext('2d'), link = document.createElement('a');
+  renderer.render(race.scene, race.camera);
+  picture.width = canvas.width;
+  picture.height = canvas.height;
+  g.filter = PHOTO_FILTERS[photo.look][1];
+  g.drawImage(canvas, 0, 0);
+  g.filter = 'none';
+  g.font = `600 ${Math.round(picture.height * 0.04)}px Teko, sans-serif`;
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.textAlign = 'right';
+  g.fillText('SHAHRAH RACERS', picture.width - picture.height * 0.03, picture.height * 0.97);
+  picture.toBlob((blob) => {
+    link.href = URL.createObjectURL(blob);
+    link.download = `shahrah-racers-${Date.now()}.jpg`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }, 'image/jpeg', 0.92);
+  save.stats.photos++;
+  persist();
 }
 
 // Turns the finished event into stars, credits, XP, lifetime stats and any newly earned achievements.
 function report() {
   reported = true;
   silence();
-  const outcome = race.result(), { tally, style, bestLap: best } = race.player, career = config.event !== undefined, stats = save.stats;
+  const outcome = race.result(), { tally, style, bestLap: best } = race.player, career = config.event !== undefined, daily = config.daily !== undefined, stats = save.stats;
   const earned = new Set(ACHIEVEMENTS.filter((a) => a.test(stats))), levelBefore = levelOf(save.xp), scored = !['trial', 'free'].includes(config.mode);
-  const prize = scored ? (career ? eventPrize(config.event, outcome.stars) : QUICK_PRIZE * outcome.stars) + Math.round(style / 10) : 0;
+  const prize = scored ? (career ? eventPrize(config.event, outcome.stars) : QUICK_PRIZE * outcome.stars) * (daily ? DAILY_BONUS : 1) + Math.round(style / 10) : 0;
   const xp = scored ? 100 + outcome.stars * 150 + Math.round(style / 20) : 20;
   if (career) save.stars[config.event] = Math.max(save.stars[config.event] ?? 0, outcome.stars);
-  const key = `${config.track}-${config.night ? 'night' : 'day'}`, record = Math.min(save.bestLap[key] ?? Infinity, best ?? Infinity);
+  if (daily) {
+    if (save.daily.date !== config.daily) save.daily = { date: config.daily, stars: 0 };
+    stats.dailies += outcome.stars > 0 && save.daily.stars === 0 ? 1 : 0;
+    save.daily.stars = Math.max(save.daily.stars, outcome.stars);
+  }
+  if (race.ghost && race.ghost.best !== ghost) storeGhost(config.track, race.ghost.best);
+  const key = `${config.track}-${config.light}`, record = Math.min(save.bestLap[key] ?? Infinity, best ?? Infinity);
   if (Number.isFinite(record)) save.bestLap[key] = record;
   save.credits += prize;
   save.xp += xp;
   stats.events++;
   stats.wins += outcome.place === 1 ? 1 : 0;
   stats.escapes += config.mode === 'pursuit' && outcome.stars ? 1 : 0;
+  stats.dragWins += config.mode === 'drag' && outcome.place === 1 ? 1 : 0;
+  stats.weather += config.weather === 'clear' ? 0 : 1;
   stats.topSpeed = Math.max(stats.topSpeed, tally.topSpeed);
   stats.distance += tally.distance / 1000;
   stats.stars = Object.values(save.stars).reduce((sum, count) => sum + count, 0);
@@ -114,7 +165,20 @@ function frame(now) {
         if (race.state === 'finished' && race.clock - race.player.finish > RESULTS_DELAY) report();
       }
     }
+    if (photo) race.framePhoto(photo);
     renderer.render(race.scene, race.camera);
+    const rear = !paused && !reported ? race.rear : null;
+    document.getElementById('mirrorFrame').hidden = !rear;
+    if (rear) {
+      // The mirror is a second, small picture from a camera looking back, drawn in a window near the top of the screen.
+      const width = Math.round(innerWidth * MIRROR.width), height = Math.round(width / MIRROR.aspect), x = Math.round(innerWidth * MIRROR.left), y = innerHeight - MIRROR.top - height;
+      renderer.setScissorTest(true);
+      renderer.setScissor(x, y, width, height);
+      renderer.setViewport(x, y, width, height);
+      renderer.render(race.scene, rear);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, innerWidth, innerHeight);
+    }
   } else {
     garage.update(dt);
     renderer.render(garage.scene, garage.camera);
@@ -130,11 +194,21 @@ initUI({
   restart: () => start(config),
   next: () => start(careerEvent(config.event + 1)),
   quit: () => { endRace(); show('home'); },
+  replay: (on) => { race.setReplay(on); show(on ? 'replay' : 'results'); },
+  photo: setPhoto,
+  photoLook: nextLook,
+  photoZoom: (zoom) => { photo.zoom = zoom; },
+  snap,
   settings: applySettings,
   click: () => { startAudio(save.volume); requestTilt(); },
 });
 const saved = byId(CARS, save.car);
 garage.show(saved, buildOf(saved));
+canvas.addEventListener('pointermove', (event) => {
+  if (!photo || !event.buttons) return;
+  photo.yaw -= event.movementX * 0.008;
+  photo.pitch = Math.min(1.3, Math.max(0.03, photo.pitch + event.movementY * 0.006));
+});
 addEventListener('resize', resize);
 applySettings();
 requestAnimationFrame(frame);

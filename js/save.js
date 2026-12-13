@@ -4,7 +4,8 @@ import { CARS, factoryBuild, byId } from './data.js';
 const KEY = 'shahrah-racers-save-v3';
 const DEFAULTS = {
   credits: 0, xp: 0, car: 'shaheen', builds: {}, driver: 'zaryab', stars: {}, bestLap: {},
-  stats: { events: 0, wins: 0, topSpeed: 0, nearMisses: 0, drift: 0, takedowns: 0, escapes: 0, distance: 0, stars: 0, perfectStarts: 0, draft: 0 },
+  stats: { events: 0, wins: 0, topSpeed: 0, nearMisses: 0, drift: 0, takedowns: 0, escapes: 0, distance: 0, stars: 0, perfectStarts: 0, draft: 0, weather: 0, dragWins: 0, photos: 0, dailies: 0 },
+  daily: { date: '', stars: 0 }, plate: '', mirror: false,
   volume: 0.6, music: 0.3, quality: 'high', steering: 'tilt', tilt: 24, units: 'kmh', autoGas: true, view: 0, vibrate: true,
 };
 
@@ -28,5 +29,24 @@ export function persist() {
   }
 }
 
-// The player's build of a car: the factory look with their changes on top.
-export const buildOf = (car) => ({ ...factoryBuild(car), ...save.builds[car.id] });
+// The player's build of a car: the factory look with their changes and their number plate on top.
+export const buildOf = (car) => ({ ...factoryBuild(car), ...save.builds[car.id], plate: save.plate });
+
+// Best time-trial lap of each map ({ time, samples }), stored apart from the main save because it is large.
+const ghostKey = (track) => `shahrah-racers-ghost-${track}`;
+
+export function loadGhost(track) {
+  try {
+    return JSON.parse(localStorage.getItem(ghostKey(track)));
+  } catch {
+    return null;
+  }
+}
+
+export function storeGhost(track, ghost) {
+  try {
+    localStorage.setItem(ghostKey(track), JSON.stringify(ghost));
+  } catch {
+    // Without storage the ghost only lasts for this visit.
+  }
+}

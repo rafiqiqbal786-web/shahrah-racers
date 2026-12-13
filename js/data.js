@@ -202,34 +202,64 @@ const SKY_DAY = 0x3d7fd9, SKY_NIGHT = 0x02040b;
 // wobble: [waves per lap, fraction of radius, phase] shapes the loop. hills: [waves, metres, phase].
 // rise/drop: metres the land climbs on the outside and falls on the inside of the loop.
 // bazaars: [start, end, metres] stretches of the lap where stalls take over the inside edge of the road.
+// places: [name, name in Urdu, km] for the green road signs. landmarks: [kind, lap fraction] (kinds are built in scenery.js).
+// tunnel: [start, end] lap fractions under a concrete gallery. houses: village clusters. snow: snowfall can be chosen here.
 export const TRACKS = [
   { id: 'karachi', name: 'Karachi Sea View', blurb: 'Wide coastal boulevard. Flat and very fast.', radius: 600, width: 18,
     wobble: [[2, 0.18, 0.3], [3, 0.08, 2.1], [6, 0.025, 1]], hills: [],
     theme: { barrier: ['#c9a227', '#232326'], ground: 0x6b6a5e, far: 0xcdb98a, shoulder: 0x8a8578, rise: -3, drop: 0.5, rough: 0, base: 0x1b6f8c, baseY: -1.2, inner: 0x5d5c52,
       traffic: { count: 34, mix: ['rickshaw', 'rickshaw', 'bike', 'bike', 'bus', 'car', 'car', 'van', 'truck'] },
       trees: { kind: 'palm', count: 260, near: true }, buildings: 420, bazaars: [[0.1, 0.2, 5], [0.43, 0.52, 5], [0.7, 0.82, 5]], lamps: 9, rocks: 0, peaks: 0,
-      sky: { day: [SKY_DAY, 0xd9d6c6], night: [SKY_NIGHT, 0x1b2036] }, fog: [0.00075, 0.0011], nightGlow: 1.4 } },
+      sky: { day: [SKY_DAY, 0xd9d6c6], night: [SKY_NIGHT, 0x1b2036] }, fog: [0.00075, 0.0011], town: 'KARACHI', motto: 'City of lights', places: [['CLIFTON', 'کلفٹن', 4], ['SADDAR', 'صدر', 9], ['HAWKE\'S BAY', 'ہاکس بے', 24]], landmarks: [['mausoleum', 0.31], ['clock', 0.61]],
+      nightGlow: 1.4 } },
   { id: 'naran', name: 'Naran-Kaghan', blurb: 'Alpine valley sweepers under snow peaks.', radius: 560, width: 15,
     wobble: [[2, 0.14, 1.2], [3, 0.12, 0.5], [5, 0.05, 2.2], [8, 0.02, 0.7]], hills: [[1, 38, 0.5], [3, 10, 1.4]],
     theme: { barrier: ['#d5d2c8', '#232326'], ground: 0x4f7a3a, far: 0x6d6f66, shoulder: 0x7c7668, rise: 95, drop: 30, rough: 16, snowLine: 105, base: 0x3d5a34, baseY: -90, inner: 0x2f7f93,
       traffic: { count: 10, mix: ['car', 'van', 'truck', 'bus', 'bike'] }, trees: { kind: 'pine', count: 1500 }, buildings: 0, lamps: 0, rocks: 260, peaks: 30, peakSnow: true,
-      sky: { day: [0x2f74d6, 0xc4dcf0], night: [SKY_NIGHT, 0x101a30] }, fog: [0.0006, 0.001], nightGlow: 1 } },
+      sky: { day: [0x2f74d6, 0xc4dcf0], night: [SKY_NIGHT, 0x101a30] }, fog: [0.0006, 0.001], town: 'NARAN', motto: 'Gateway to the lakes', places: [['NARAN', 'ناران', 3], ['BABUSAR TOP', 'بابوسر ٹاپ', 66], ['KAGHAN', 'کاغان', 21]], tunnel: [0.3, 0.335], snow: true,
+      houses: { count: 110, clusters: 7, walls: [0xe9e2d2, 0xcfc6b2, 0x9a9488, 0xd8d2c4], roofs: [0xa8322a, 0x2f6b46, 0x2c5a8f, 0x8a8f96] },
+      nightGlow: 1 } },
   { id: 'murree', name: 'Murree Hills', blurb: 'Tight, misty pine forest road.', radius: 430, width: 13,
     wobble: [[3, 0.14, 0.2], [5, 0.08, 1.7], [9, 0.035, 0.9], [13, 0.015, 2.5]], hills: [[2, 20, 1], [5, 4, 0.3]],
     theme: { barrier: ['#d5d2c8', '#232326'], ground: 0x3f6b34, far: 0x35582e, shoulder: 0x6f6a5c, rise: 60, drop: 45, rough: 12, base: 0x2e4a28, baseY: -80, inner: 0x35582e,
       traffic: { count: 9, mix: ['car', 'van', 'bus', 'bike', 'rickshaw'] }, trees: { kind: 'pine', count: 2600 }, buildings: 0, lamps: 30, rocks: 80, peaks: 22,
-      sky: { day: [0x6f95c4, 0xc9d3d6], night: [SKY_NIGHT, 0x141b26] }, fog: [0.0022, 0.0026], nightGlow: 1.1 } },
+      sky: { day: [0x6f95c4, 0xc9d3d6], night: [SKY_NIGHT, 0x141b26] }, fog: [0.0022, 0.0026], town: 'MURREE', motto: 'Queen of the hills', places: [['MALL ROAD', 'مال روڈ', 2], ['PATRIATA', 'پتریاٹہ', 15], ['NATHIA GALI', 'نتھیا گلی', 32]], tunnel: [0.62, 0.665], snow: true, landmarks: [['mosque', 0.86]],
+      houses: { count: 260, clusters: 10, walls: [0xe9e2d2, 0xd9cdb8, 0xb8b2a6, 0xf1ede2], roofs: [0xa8322a, 0x2f6b46, 0x8f2f2a, 0x4a6f8f, 0x8a8f96] },
+      nightGlow: 1.1 } },
   { id: 'swat', name: 'Swat Valley', blurb: 'Flowing green valley beside the river.', radius: 520, width: 15,
     wobble: [[2, 0.12, 2.2], [4, 0.09, 0.4], [7, 0.035, 1.6]], hills: [[1, 18, 2], [4, 6, 0.5]],
     theme: { barrier: ['#d5d2c8', '#232326'], ground: 0x5f9440, far: 0x4c7a3a, shoulder: 0x807a68, rise: 70, drop: 18, rough: 10, snowLine: 80, base: 0x4c7a3a, baseY: -70, inner: 0x3a8fa0,
       traffic: { count: 10, mix: ['car', 'van', 'truck', 'bike', 'rickshaw'] }, trees: { kind: 'leaf', count: 1300 }, buildings: 0, lamps: 0, rocks: 120, peaks: 26, peakSnow: true,
-      sky: { day: [SKY_DAY, 0xcfe3ee], night: [SKY_NIGHT, 0x101a2c] }, fog: [0.0007, 0.0011], nightGlow: 1 } },
+      sky: { day: [SKY_DAY, 0xcfe3ee], night: [SKY_NIGHT, 0x101a2c] }, fog: [0.0007, 0.0011], town: 'SWAT', motto: 'The emerald valley', places: [['MINGORA', 'مینگورہ', 8], ['KALAM', 'کالام', 90], ['MALAM JABBA', 'مالم جبہ', 40]], snow: true, landmarks: [['mosque', 0.27]],
+      houses: { count: 150, clusters: 8, walls: [0xe9e2d2, 0xcfc6b2, 0xa89f8f], roofs: [0x8a8f96, 0x2f6b46, 0xa8322a, 0x6b5a48] },
+      nightGlow: 1 } },
   { id: 'khyber', name: 'Khyber Pass', blurb: 'Dry, rocky mountain pass with big climbs.', radius: 480, width: 14,
     wobble: [[2, 0.1, 0.8], [4, 0.11, 2.6], [7, 0.05, 0.2], [11, 0.02, 1.3]], hills: [[1, 40, 1.2], [3, 9, 2.1]],
     theme: { barrier: ['#d5d2c8', '#232326'], ground: 0xa58a5f, far: 0x8a6f4c, shoulder: 0x9a8a70, rise: 85, drop: 40, rough: 20, base: 0x8a6f4c, baseY: -100, inner: 0x94794f,
       traffic: { count: 10, mix: ['truck', 'truck', 'bus', 'van', 'car'] }, trees: { kind: 'leaf', count: 160 }, buildings: 0, lamps: 0, rocks: 700, peaks: 28,
-      sky: { day: [0x4a86d0, 0xe3d3b0], night: [SKY_NIGHT, 0x1c1a22] }, fog: [0.0008, 0.0012], nightGlow: 1 } },
+      sky: { day: [0x4a86d0, 0xe3d3b0], night: [SKY_NIGHT, 0x1c1a22] }, fog: [0.0008, 0.0012], town: 'KHYBER', motto: 'Gateway of the frontier', places: [['LANDI KOTAL', 'لنڈی کوتل', 12], ['TORKHAM', 'طورخم', 30], ['JAMRUD', 'جمرود', 5]], tunnel: [0.44, 0.48], landmarks: [['gate', 0.12], ['fort', 0.72]],
+      houses: { count: 70, clusters: 6, flat: true, walls: [0xb89a6e, 0xa58a5f, 0xc7ab80], roofs: [0x9a7f58, 0xa58a5f] },
+      nightGlow: 1 } },
 ];
+
+// Times of day. sun: direction to the sun or moon, light/power: its colour and strength, fill: sky light,
+// env: strength of reflections, sky: [top, horizon] when the map's own colours are not used, glow: sunrise/sunset colour,
+// lit: lamps, windows and headlights are on, dark: full night.
+export const TIMES = {
+  day: { name: 'Day', sun: [0.45, 0.7, 0.3], light: 0xfff1d6, power: 2.8, fill: 1.3, env: 0.7 },
+  dawn: { name: 'Dawn', sun: [0.75, 0.2, -0.35], light: 0xffd0a8, power: 2, fill: 0.95, env: 0.65, sky: [0x4f74b8, 0xf0cdb0], glow: 0xffb27a },
+  dusk: { name: 'Sunset', sun: [-0.8, 0.14, 0.3], light: 0xff9c5a, power: 1.9, fill: 0.8, env: 0.65, sky: [0x27356b, 0xe89058], glow: 0xff6a2a, lit: true },
+  night: { name: 'Night', sun: [-0.3, 0.55, -0.5], light: 0x9fb4ff, power: 1, fill: 2.4, env: 1.5, lit: true, dark: true },
+};
+
+// Weather. grip: tyre grip factor, fog: fog density factor, grey: how overcast the sky is (0..1), wet: road wetness (0..1),
+// fall: what falls from the sky, storm: lightning, white: snow cover on the land (0..1).
+export const WEATHERS = {
+  clear: { name: 'Clear', grip: 1, fog: 1 },
+  rain: { name: 'Rain', grip: 0.85, fog: 2.2, grey: 0.8, wet: 1, fall: 'rain', storm: true },
+  fog: { name: 'Fog', grip: 0.96, fog: 5.5, grey: 0.6 },
+  snow: { name: 'Snow', grip: 0.74, fog: 2.6, grey: 0.7, wet: 0.5, fall: 'snow', white: 0.85 },
+};
 
 export const DIFFICULTY = [
   { name: 'Easy', pace: 0.86 },
@@ -238,15 +268,17 @@ export const DIFFICULTY = [
 ];
 
 // Every way to play. goal is shown on the event card; stars come from the place or from the event's targets.
+// lapped: the player chooses the laps, grid: a field of rivals, versus: one boss, timed: seconds on the clock.
 export const MODES = {
-  race: { name: 'Race', goal: 'Finish on the podium' },
-  duel: { name: 'Duel', goal: 'Beat the boss one on one' },
-  elimination: { name: 'Elimination', goal: 'Last place is knocked out every 22 seconds' },
-  drift: { name: 'Drift', goal: 'Score drift points with the handbrake' },
-  pursuit: { name: 'Police pursuit', goal: 'Escape the police until the timer runs out' },
-  checkpoint: { name: 'Checkpoint', goal: 'Reach each checkpoint before the clock hits zero' },
-  overtake: { name: 'Overtake', goal: 'Pass traffic vehicles before time runs out' },
-  speedtrap: { name: 'Speed trap', goal: 'Hit the four speed traps of each lap flat out' },
+  race: { name: 'Race', goal: 'Finish on the podium', lapped: true, grid: true },
+  duel: { name: 'Duel', goal: 'Beat the boss one on one', lapped: true, versus: true },
+  drag: { name: 'Drag race', goal: 'Launch on green and shift in the green zone over 800 m', versus: true },
+  elimination: { name: 'Elimination', goal: 'Last place is knocked out every 22 seconds', grid: true },
+  drift: { name: 'Drift', goal: 'Score drift points with the handbrake', lapped: true },
+  pursuit: { name: 'Police pursuit', goal: 'Escape the police until the timer runs out', timed: 90 },
+  checkpoint: { name: 'Checkpoint', goal: 'Reach each checkpoint before the clock hits zero', lapped: true },
+  overtake: { name: 'Overtake', goal: 'Pass traffic vehicles before time runs out', timed: 90 },
+  speedtrap: { name: 'Speed trap', goal: 'Hit the four speed traps of each lap flat out', lapped: true },
   trial: { name: 'Time trial', goal: 'Set your best lap on an empty road' },
   free: { name: 'Free drive', goal: 'Cruise with traffic, no rules' },
 };
@@ -255,22 +287,47 @@ export const MODES = {
 export const TARGETS = { drift: [700, 1800, 3500], overtake: [12, 20, 28], speedtrap: [0.5, 0.64, 0.76] };
 
 // Career events in four chapters. boss: index into RIVALS for duels. All are open from the start.
-const event = (mode, track, night, laps, rivals, difficulty, extra = {}) => ({ mode, track, night, laps, rivals, difficulty, traffic: mode !== 'drift', ...extra });
+// light and weather are keys of TIMES and WEATHERS. time: seconds on the clock in timed events.
+const event = (mode, track, light, laps, rivals, difficulty, extra = {}) => ({ mode, track, light, weather: 'clear', laps, rivals, difficulty, traffic: mode !== 'drift' && mode !== 'drag', ...extra });
 export const CHAPTERS = [
   { name: 'Karachi Nights', events: [
-    event('race', 'karachi', false, 2, 3, 0), event('overtake', 'karachi', false, 0, 0, 0, { time: 90 }), event('drift', 'karachi', true, 2, 0, 0),
-    event('speedtrap', 'karachi', true, 2, 0, 0), event('elimination', 'karachi', true, 0, 5, 0), event('duel', 'karachi', true, 2, 1, 1, { boss: 4 }) ] },
+    event('race', 'karachi', 'day', 2, 3, 0), event('overtake', 'karachi', 'dusk', 0, 0, 0, { time: 90 }), event('drift', 'karachi', 'night', 2, 0, 0),
+    event('speedtrap', 'karachi', 'night', 2, 0, 0), event('elimination', 'karachi', 'dusk', 0, 5, 0), event('duel', 'karachi', 'night', 2, 1, 1, { boss: 4 }) ] },
   { name: 'Hill Stations', events: [
-    event('race', 'murree', false, 2, 4, 1), event('checkpoint', 'murree', false, 2, 0, 1), event('drift', 'murree', true, 2, 0, 1),
-    event('pursuit', 'murree', true, 0, 0, 1, { time: 80 }), event('race', 'swat', false, 3, 5, 1), event('duel', 'swat', false, 2, 1, 1, { boss: 8 }) ] },
+    event('race', 'murree', 'day', 2, 4, 1), event('checkpoint', 'murree', 'day', 2, 0, 1, { weather: 'fog' }), event('drift', 'murree', 'night', 2, 0, 1),
+    event('pursuit', 'murree', 'night', 0, 0, 1, { time: 80, weather: 'rain' }), event('race', 'swat', 'dawn', 3, 5, 1), event('duel', 'swat', 'day', 2, 1, 1, { boss: 8 }) ] },
   { name: 'Northern Run', events: [
-    event('race', 'naran', false, 2, 5, 1), event('speedtrap', 'naran', false, 2, 0, 1), event('elimination', 'swat', true, 0, 6, 1),
-    event('checkpoint', 'naran', true, 2, 0, 1), event('pursuit', 'naran', false, 0, 0, 2, { time: 100 }), event('duel', 'naran', true, 2, 1, 2, { boss: 2 }) ] },
+    event('race', 'naran', 'day', 2, 5, 1), event('speedtrap', 'naran', 'dawn', 2, 0, 1), event('elimination', 'swat', 'dusk', 0, 6, 1, { weather: 'rain' }),
+    event('checkpoint', 'naran', 'day', 2, 0, 1, { weather: 'snow' }), event('pursuit', 'naran', 'day', 0, 0, 2, { time: 100 }), event('duel', 'naran', 'night', 2, 1, 2, { boss: 2 }) ] },
   { name: 'Khyber Kings', events: [
-    event('race', 'khyber', false, 3, 6, 2), event('overtake', 'khyber', false, 0, 0, 2, { time: 100 }), event('drift', 'khyber', true, 3, 0, 2),
-    event('elimination', 'khyber', true, 0, 7, 2), event('pursuit', 'karachi', true, 0, 0, 2, { time: 120 }), event('duel', 'khyber', true, 3, 1, 2, { boss: 11 }) ] },
+    event('race', 'khyber', 'day', 3, 6, 2), event('overtake', 'khyber', 'dusk', 0, 0, 2, { time: 100 }), event('drift', 'khyber', 'night', 3, 0, 2),
+    event('elimination', 'khyber', 'night', 0, 7, 2), event('pursuit', 'karachi', 'night', 0, 0, 2, { time: 120, weather: 'rain' }), event('duel', 'khyber', 'night', 3, 1, 2, { boss: 11 }) ] },
+  { name: 'Storm Season', events: [
+    event('race', 'karachi', 'dusk', 2, 5, 1, { weather: 'rain' }), event('drag', 'karachi', 'night', 0, 1, 1, { boss: 0 }), event('checkpoint', 'murree', 'dawn', 2, 0, 2, { weather: 'fog' }),
+    event('race', 'naran', 'day', 2, 6, 2, { weather: 'snow' }), event('drag', 'khyber', 'dusk', 0, 1, 2, { boss: 7 }), event('duel', 'swat', 'night', 2, 1, 2, { boss: 9, weather: 'rain' }) ] },
 ];
 export const EVENTS = CHAPTERS.flatMap((chapter) => chapter.events);
+
+// Settings of a one-off event of any mode. laps and rivals only count in the modes that have them.
+export function customEvent(mode, track, light, weather, difficulty, laps = 2, rivals = 5) {
+  const { lapped, grid, versus, timed } = MODES[mode];
+  return {
+    mode, track, light, weather, difficulty, traffic: !['trial', 'drift', 'drag'].includes(mode), laps: mode === 'trial' ? 3 : lapped ? laps : 0,
+    rivals: grid ? rivals : versus ? 1 : 0, time: timed, boss: versus ? Math.floor(Math.random() * RIVALS.length) : undefined,
+  };
+}
+
+// Weather that can be chosen on a map: snow only falls in the mountains.
+export const weatherChoices = (track) => Object.keys(WEATHERS).filter((id) => id !== 'snow' || byId(TRACKS, track).theme.snow);
+
+// The daily challenge: one event worked out from the date (YYYY-MM-DD), the same all day, paying DAILY_BONUS times the prize.
+export function dailyEvent(date) {
+  let seed = [...date].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 7) % 2147483647;
+  const pick = (list) => list[(seed = (seed * 48271) % 2147483647) % list.length];
+  const mode = pick(['race', 'elimination', 'drift', 'checkpoint', 'overtake', 'speedtrap', 'pursuit', 'drag']), track = pick(TRACKS).id;
+  return { ...customEvent(mode, track, pick(Object.keys(TIMES)), pick(weatherChoices(track)), 1), daily: date };
+}
+export const DAILY_BONUS = 3;
 
 export const eventPrize = (index, stars) => (stars ? Math.round((1200 + 300 * index) * [0.4, 0.6, 1][stars - 1]) : 100);
 export const QUICK_PRIZE = 500;
@@ -285,9 +342,14 @@ export const ACHIEVEMENTS = [
   ['Bully', '10 takedowns', (s) => s.takedowns >= 10], ['Wrecking ball', '50 takedowns', (s) => s.takedowns >= 50],
   ['Catch me', 'Escape the police', (s) => s.escapes >= 1], ['Most wanted', 'Escape the police 10 times', (s) => s.escapes >= 10],
   ['Tourist', 'Drive 100 km', (s) => s.distance >= 100], ['Shahrah legend', 'Drive 1,000 km', (s) => s.distance >= 1000],
-  ['Collector', 'Earn 30 career stars', (s) => s.stars >= 30], ['Perfectionist', 'Earn all 72 career stars', (s) => s.stars >= 72],
+  ['Collector', 'Earn 30 career stars', (s) => s.stars >= 30], ['Perfectionist', `Earn all ${EVENTS.length * 3} career stars`, (s) => s.stars >= EVENTS.length * 3],
+  ['Storm chaser', 'Finish 10 events in rain, fog or snow', (s) => s.weather >= 10], ['Quarter-mile hero', 'Win 5 drag races', (s) => s.dragWins >= 5],
+  ['Photographer', 'Save 5 photos in photo mode', (s) => s.photos >= 5], ['Regular', 'Complete 7 daily challenges', (s) => s.dailies >= 7],
   ['Rocket start', '10 perfect starts', (s) => s.perfectStarts >= 10], ['Slipstreamer', 'Draft for 5 minutes in total', (s) => s.draft >= 300],
 ].map(([name, text, test]) => ({ name, text, test }));
+
+// Photo mode looks: [name, CSS filter].
+export const PHOTO_FILTERS = [['Natural', 'none'], ['Warm', 'sepia(0.35) saturate(1.3)'], ['Vivid', 'saturate(1.6) contrast(1.1)'], ['Cool', 'hue-rotate(-12deg) saturate(1.1) brightness(1.05)'], ['Noir', 'grayscale(1) contrast(1.2)']];
 
 export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper'];
 export const POLICE_CAR = 'bavarm';
