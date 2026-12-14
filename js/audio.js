@@ -1,14 +1,21 @@
-// Synthesised sound: engine, tyre skid, wind, siren, impacts, beeps and a music loop. No audio files.
+// Synthesised sound: an engine with a character per car (turbo whistle, blow-off, exhaust crackle), tyre skid, wind,
+// siren, impacts, beeps and a music loop. No audio files.
+import { ENGINES } from './data.js';
 
-let ctx, master, engine, skid, wind, rain, siren, music;
+// tune: the engine character now playing. gear and throttle: as they were on the last frame, to hear shifts and lifts.
+let ctx, master, noise, engine, turbo, skid, wind, rain, siren, music, tune = null, gear = 0, throttle = 0;
 
 const TEMPO = 0.117, BASS = [55, 55, 65.4, 55, 73.4, 55, 82.4, 65.4, 55, 55, 98, 82.4, 73.4, 65.4, 55, 49];
 
+// One second of white noise, shared by every hiss, rumble and crack.
 function noiseSource() {
-  const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
   const source = ctx.createBufferSource();
-  source.buffer = buffer;
+  source.buffer = noise;
   source.loop = true;
   source.start();
   return source;
@@ -35,14 +42,22 @@ export function startAudio(volume) {
   filter.type = 'lowpass';
   gain.gain.value = 0;
   filter.connect(gain).connect(master);
-  const voices = [['sawtooth', 1], ['square', 0.5], ['sawtooth', 2.01]].map(([type, ratio]) => {
-    const osc = ctx.createOscillator();
-    osc.type = type;
-    osc.connect(filter);
+  // Four oscillators, each with its own level, tuned by setEngine. A slow oscillator wobbles the loudness for uneven-firing engines.
+  const voices = Array.from({ length: 4 }, () => {
+    const osc = ctx.createOscillator(), level = ctx.createGain();
+    osc.connect(level).connect(filter);
     osc.start();
-    return { osc, ratio };
+    return { osc, level, ratio: 1 };
   });
-  engine = { voices, filter, gain };
+  const lump = { osc: ctx.createOscillator(), depth: ctx.createGain() };
+  lump.depth.gain.value = 0;
+  lump.osc.connect(lump.depth).connect(gain.gain);
+  lump.osc.start();
+  engine = { voices, filter, gain, lump };
+  turbo = { osc: ctx.createOscillator(), gain: ctx.createGain() };
+  turbo.gain.gain.value = 0;
+  turbo.osc.connect(turbo.gain).connect(master);
+  turbo.osc.start();
   skid = noiseVoice('bandpass', 1900);
   wind = noiseVoice('lowpass', 500);
   rain = noiseVoice('highpass', 2600);
@@ -93,15 +108,54 @@ export function setVolume(volume) {
   if (master) master.gain.value = volume;
 }
 
-// rpm, throttle, slip and speed are all 0..1. voice scales the engine pitch per car. siren: police nearby. rain: falling on the car.
-export function driveAudio({ rpm, throttle, slip, speed, boost, voice, siren: wail, rain: wet }) {
+function setEngine(next) {
+  tune = next;
+  engine.voices.forEach((voice, k) => {
+    const [type, ratio, level] = tune.voices[k] ?? ['sine', 1, 0];
+    voice.osc.type = type;
+    voice.ratio = ratio;
+    voice.level.gain.value = level;
+  });
+}
+
+// Short burst of filtered noise starting at time `at`: impacts, blow-off valves, exhaust pops.
+function burst(type, frequency, level, seconds, at = ctx.currentTime) {
+  const filter = ctx.createBiquadFilter(), gain = ctx.createGain(), source = noiseSource();
+  filter.type = type;
+  filter.frequency.value = frequency;
+  gain.gain.setValueAtTime(level, at);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + seconds);
+  source.connect(filter).connect(gain).connect(master);
+  source.stop(at + seconds + 0.05);
+}
+
+// Lifting off or changing up at high revs: turbo engines dump their boost with a hiss, and unburnt fuel crackles in the exhaust.
+function overrun(now) {
+  if (tune.turbo > 0.3) burst('highpass', 3200, 0.1 * tune.turbo, 0.28, now);
+  if (Math.random() > tune.pops) return;
+  for (let k = 0, at = now + 0.06; k < 2 + Math.random() * 4; k++, at += 0.05 + Math.random() * 0.07) burst('lowpass', 500 + Math.random() * 900, 0.3, 0.06, at);
+}
+
+// rpm, throttle, slip and speed are all 0..1. engine: key of ENGINES, voice: the car's own pitch, gear: the gear shown on
+// the HUD. siren: police nearby. rain: falling on the car.
+export function driveAudio({ rpm, gear: nowGear, engine: key, throttle: nowThrottle, slip, speed, boost, voice, siren: wail, rain: wet }) {
   if (!ctx) return;
-  const now = ctx.currentTime, base = (48 + rpm * 150) * voice;
+  if (tune !== ENGINES[key]) setEngine(ENGINES[key]);
+  const now = ctx.currentTime, base = (48 + rpm * 150) * voice, changedUp = nowGear > gear, lifted = nowThrottle < 0.5 && throttle >= 0.5;
+  if ((changedUp || lifted) && rpm > 0.55) overrun(now);
+  // A gear change cuts the power for an instant.
+  if (changedUp) engine.gain.gain.setValueAtTime(0.02, now);
+  gear = nowGear;
+  throttle = nowThrottle;
   siren.osc.frequency.setTargetAtTime(now % 1 < 0.5 ? 650 : 880, now, 0.05);
   siren.gain.gain.setTargetAtTime(wail ? 0.05 : 0, now, 0.1);
   for (const { osc, ratio } of engine.voices) osc.frequency.setTargetAtTime(base * ratio, now, 0.04);
-  engine.filter.frequency.setTargetAtTime(500 + rpm * 2600 + throttle * 900, now, 0.05);
-  engine.gain.gain.setTargetAtTime(0.07 + throttle * 0.09, now, 0.08);
+  engine.lump.osc.frequency.setTargetAtTime(base / 2, now, 0.04);
+  engine.lump.depth.gain.setTargetAtTime(tune.lump * (0.02 + nowThrottle * 0.04), now, 0.08);
+  engine.filter.frequency.setTargetAtTime(500 + rpm * 2600 + nowThrottle * 900, now, 0.05);
+  engine.gain.gain.setTargetAtTime(0.045 + nowThrottle * 0.055, now, 0.08);
+  turbo.osc.frequency.setTargetAtTime(1800 + rpm * 4200, now, 0.2);
+  turbo.gain.gain.setTargetAtTime(tune.turbo * nowThrottle * rpm * rpm * 0.03, now, 0.25);
   skid.gain.gain.setTargetAtTime(Math.min(0.25, slip * 0.3), now, 0.05);
   wind.gain.gain.setTargetAtTime(speed * speed * 0.3 + (boost ? 0.15 : 0), now, 0.1);
   wind.filter.frequency.setTargetAtTime(400 + speed * 1400, now, 0.1);
@@ -110,7 +164,7 @@ export function driveAudio({ rpm, throttle, slip, speed, boost, voice, siren: wa
 
 export function silence() {
   if (!ctx) return;
-  for (const gain of [engine.gain, skid.gain, wind.gain, rain.gain, siren.gain]) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+  for (const gain of [engine.gain, engine.lump.depth, turbo.gain, skid.gain, wind.gain, rain.gain, siren.gain]) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
 }
 
 export function beep(frequency, seconds) {
@@ -149,23 +203,14 @@ export function horn() {
 
 // Long low rumble after a lightning strike.
 export function thunder() {
-  if (!ctx) return;
-  const filter = ctx.createBiquadFilter(), gain = ctx.createGain(), source = noiseSource(), now = ctx.currentTime;
-  filter.type = 'lowpass';
-  filter.frequency.value = 140;
-  gain.gain.setValueAtTime(0.9, now + 0.3);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 3);
-  source.connect(filter).connect(gain).connect(master);
-  source.stop(now + 3.1);
+  if (ctx) burst('lowpass', 140, 0.9, 3, ctx.currentTime + 0.3);
 }
 
 export function thump(strength) {
-  if (!ctx) return;
-  const filter = ctx.createBiquadFilter(), gain = ctx.createGain(), source = noiseSource(), now = ctx.currentTime;
-  filter.type = 'lowpass';
-  filter.frequency.value = 300;
-  gain.gain.setValueAtTime(Math.min(0.8, strength), now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-  source.connect(filter).connect(gain).connect(master);
-  source.stop(now + 0.3);
+  if (ctx) burst('lowpass', 300, Math.min(0.8, strength), 0.25);
+}
+
+// Glass and plastic breaking: a lamp or the windscreen going in a crash.
+export function smash() {
+  if (ctx) burst('highpass', 4200, 0.35, 0.22);
 }

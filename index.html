@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Shahrah Racers</title>
-<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Shahrah-e-Faisal, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges, a six-lane city highway with score-attack traffic runs, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
+<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 detailed, customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Shahrah-e-Faisal, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges and tasks, free ride with police chases and roadblocks, a cockpit camera, leaderboards, a six-lane city highway with score-attack traffic runs, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.7.1">
+<link rel="stylesheet" href="style.css?v=0.8.0">
 </head>
 <body>
 <canvas id="stage"></canvas>
@@ -21,6 +21,7 @@
   <nav class="stack">
     <button class="btn primary" data-go="driver">Race</button>
     <button class="btn" data-go="rivals">Rivals</button>
+    <button class="btn" data-go="boards">Leaderboards</button>
     <button class="btn" data-go="profile">Profile</button>
     <button class="btn" data-go="settings">Settings</button>
   </nav>
@@ -64,13 +65,23 @@
   <div id="awardList" class="cards"></div>
 </section>
 
+<section id="boards" class="screen" hidden>
+  <header><button class="back" data-go="home">Back</button><h2>Leaderboards</h2></header>
+  <form id="boardForm" class="form">
+    <label>Map<select name="track"></select></label>
+    <label>Board<select name="board"></select></label>
+  </form>
+  <table id="boardTable" class="board"></table>
+  <p class="perk">Your best results on this device against the rivals' marks.</p>
+</section>
+
 <section id="event" class="screen" hidden>
   <header><button class="back" data-go="garage">Back</button><h2>Choose your race</h2></header>
   <div class="tabs" id="modeTabs">
     <button data-mode="career">Career</button>
     <button data-mode="quick">Quick event</button>
     <button data-mode="trial">Time trial</button>
-    <button data-mode="free">Free drive</button>
+    <button data-mode="free">Free ride</button>
   </div>
   <div id="stageList"></div>
   <form id="quickForm" class="form" hidden>
@@ -107,8 +118,8 @@
     <tr><td>Nitro</td><td>Shift or N (also W or ↑ in automatic mode), pad A</td></tr>
     <tr><td>Drift</td><td>Hold Space (DRIFT button, pad B) while steering into a bend; keep steering to hold the slide, straighten to end it</td></tr>
     <tr><td>Look back</td><td>B, pad Y</td></tr>
-    <tr><td>Camera</td><td>C</td></tr>
-    <tr><td>Horn (traffic moves over)</td><td>H or the HORN button</td></tr>
+    <tr><td>Camera (chase, far, bonnet, bumper, cockpit)</td><td>C or the CAM button</td></tr>
+    <tr><td>Horn (traffic moves over; starts the event at a free-ride gate)</td><td>H or the HORN button</td></tr>
     <tr><td>Shift up (drag race)</td><td>W or ↑, right trigger, SHIFT button</td></tr>
     <tr><td>Reset to road</td><td>R</td></tr>
     <tr><td>Pause</td><td>Esc or P</td></tr>
@@ -116,6 +127,8 @@
 </section>
 
 <section id="hud" hidden>
+  <canvas id="lens" width="480" height="270"></canvas>
+  <div id="hudFlash"></div>
   <div id="steerZone"></div>
   <div class="hud-tl">
     <small>SCORE</small><div id="hudScore"></div>
@@ -144,6 +157,7 @@
   <button class="pedal" id="brakePad" data-act="brake">BRAKE</button>
   <button class="pedal" id="handPad" data-act="hand">DRIFT</button>
   <button class="pedal" id="hornPad" data-tap="horn">HORN</button>
+  <button class="pedal" id="camPad" data-tap="camera">CAM</button>
   <button class="pedal" id="gasPad" data-act="gas">GAS</button>
   <button class="pedal" id="nitroPad" data-act="nitro">N₂O</button>
 </section>
@@ -187,7 +201,7 @@
 
 <script type="module">
   // Before the game starts, ask the server whether any of its files changed, so a phone never runs old cached copies.
-  const FILES = ['js/audio.js', 'js/car.js', 'js/data.js', 'js/effects.js', 'js/garage.js', 'js/input.js', 'js/kit.js', 'js/main.js', 'js/post.js', 'js/race.js', 'js/replay.js', 'js/save.js', 'js/screen.js', 'js/scenery.js', 'js/sky.js', 'js/track.js', 'js/traffic.js', 'js/ui.js'];
+  const FILES = ['js/audio.js', 'js/car.js', 'js/data.js', 'js/effects.js', 'js/garage.js', 'js/boards.js', 'js/daily.js', 'js/input.js', 'js/kit.js', 'js/lens.js', 'js/main.js', 'js/post.js', 'js/race.js', 'js/replay.js', 'js/save.js', 'js/screen.js', 'js/scenery.js', 'js/sky.js', 'js/track.js', 'js/traffic.js', 'js/ui.js', 'js/wraps.js'];
   await Promise.allSettled(FILES.map((file) => fetch(file, { cache: 'no-cache' })));
   import('./js/main.js');
 </script>

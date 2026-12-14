@@ -136,12 +136,13 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 @keyframes prompt { to { background: rgba(242, 183, 5, .45); transform: scale(1.15); } }
 #gasPad { right: 354px; bottom: 16px; color: var(--green); }
 #hornPad { left: 240px; bottom: 76px; }
+#camPad { left: 304px; bottom: 76px; }
 #nitroPad { right: 296px; bottom: 16px; color: #37c8ff; }
 @media (pointer: coarse) { #steerZone, .pedal { display: block; } #gasPad { display: none; } .manual-gas #gasPad, .drag #gasPad { display: block; } }
 
-#resTable { border-collapse: collapse; min-width: min(460px, 100%); font-size: 19px; }
-#resTable td { padding: 5px 14px; border-bottom: 1px solid var(--line); }
-#resTable tr.me td { color: var(--mango); font-weight: 700; }
+#resTable, .board { border-collapse: collapse; min-width: min(460px, 100%); font-size: 19px; }
+#resTable td, .board td { padding: 5px 14px; border-bottom: 1px solid var(--line); }
+#resTable tr.me td, .board tr.me td { color: var(--mango); font-weight: 700; }
 #resReward { color: var(--green); font-size: 19px; font-weight: 700; display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; max-width: 720px; }
 #resStars { color: var(--mango); font-size: 44px; line-height: 1; }
 #stageList { width: min(1000px, 100%); }
@@ -183,6 +184,9 @@ body.compact { font-size: 14px; }
 .compact #pauseBtn { top: 120px; }
 
 /* Rear-view mirror frame (the picture is drawn by the renderer), photo mode and replay bars */
+#lens { position: absolute; inset: 0; width: 100%; height: 100%; }
+#hudFlash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.card .bar { margin: 6px 0; }
 #mirrorFrame { position: absolute; top: 112px; left: 35%; width: 30%; aspect-ratio: 3.2; border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 2px rgba(8, 9, 12, .6); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); align-self: center; margin-top: auto; }
 .toolbar label { display: flex; align-items: center; gap: 8px; }
