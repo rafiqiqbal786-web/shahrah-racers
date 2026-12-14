@@ -196,3 +196,5 @@ body.compact { font-size: 14px; }
 
 /* A phone held upright: the whole page is turned on its side so the game is always in landscape (sized in screen.js). */
 body.turned { position: fixed; top: 0; left: 100%; transform-origin: 0 0; transform: rotate(90deg); }
+.credit { max-width: 720px; margin-top: 14px; font-size: 13px; opacity: .7; }
+.credit a { color: inherit; }

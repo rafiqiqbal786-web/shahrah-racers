@@ -27,8 +27,13 @@ const GATES = [[0.15, 'race'], [0.36, 'drift'], [0.53, 'speedtrap'], [0.77, 'ove
 const LAMP_BREAK = 12, GLASS_BREAK = 50;
 const HORN_RANGE = 70, GHOST_STEP = 0.1, SLIDE = 14;
 // How quickly the front wheels follow the controls, and the chase camera follows the car (per second).
-// The wheel follows the driver's hands at STEER_RATE when slow, easing to STEER_FAST at FAST_SPEED so the car stays calm at speed.
-const STEER_RATE = 16, STEER_FAST = 8, FAST_SPEED = 75, CAMERA_RATE = 6, CAMERA_LOOK = 1.6;
+// The wheel turns in at STEER_IN (locks per second) and comes back or crosses over at STEER_BACK, so a change of
+// direction is immediate. AGILITY: how much more than its tyre grip a car can turn with (arcade feel).
+const STEER_IN = 7, STEER_BACK = 14, AGILITY = 1.5, CAMERA_RATE = 7, CAMERA_LOOK = 1.6;
+// Steering help: above ASSIST_SPEED the nose is pulled (ASSIST_PULL per second) toward the road's direction
+// ASSIST_AHEAD seconds ahead, less the more the wheel is turned. With the wheel centred the car follows the road;
+// turning the wheel moves it across the lanes; full lock is fully manual.
+const ASSIST_SPEED = 8, ASSIST_PULL = 2.5, ASSIST_AHEAD = 0.3, ASSIST_EDGE = 2.5, ASSIST_TURN_IN = 0.14, ASSIST_MAX = 0.6, ASSIST_FADE = 0.2;
 // Score: share of top speed above which driving flat out pays points, and the points per metre it pays.
 const FLAT_OUT = 0.85, FLAT_OUT_PAY = 0.2;
 // Brightness of tail lamps: lamps off, lamps on, braking.
@@ -50,7 +55,7 @@ const canGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.7, 14), canMaterial = ne
 
 export class Race {
   // config: { mode, track, light, weather, laps (0 = endless), rivals, difficulty, traffic, time (s, timed modes), boss (rival index) }
-  // options: { shadowSize, autoGas, vibrate, mirror, view (index into the camera list), ghost (best time-trial lap here, or null),
+  // options: { shadowSize, autoGas, assist (steering help), vibrate, mirror, view (index into the camera list), ghost (best time-trial lap here, or null),
   //   launch(config): starts another event (free ride's gates) }
   constructor(renderer, config, driver, carDef, build, options) {
     this.config = config;
@@ -388,7 +393,8 @@ export class Race {
   drivePlayer(dt, input) {
     const p = this.player, track = this.track;
     const speed = Math.abs(p.v);
-    p.steer += (input.steer - p.steer) * Math.min(1, dt * (STEER_RATE + (STEER_FAST - STEER_RATE) * Math.min(1, speed / FAST_SPEED)));
+    const turnRate = (Math.abs(input.steer) < Math.abs(p.steer) || input.steer * p.steer < 0 ? STEER_BACK : STEER_IN) * dt;
+    p.steer += clamp(input.steer - p.steer, -turnRate, turnRate);
     const turning = Math.abs(p.steer) > 0.2;
     p.offRoad = Math.abs(p.lat) > track.halfWidth;
     // A drift starts with the handbrake while steering at speed. It lasts while the handbrake is held or the wheel
@@ -400,11 +406,21 @@ export class Race {
 
     // Slip angle: how far the car is travelling to the right of where its nose points.
     const sin0 = Math.sin(p.h), cos0 = Math.cos(p.h), slip = speed > 3 ? Math.atan2(p.vz * sin0 - p.vx * cos0, Math.abs(p.vx * sin0 + p.vz * cos0)) : 0;
-    const yaw = Math.min(2 * Math.min(1, speed / 7), p.grip / Math.max(speed, 1)) * (1 + (DRIFT_TURN - 1) * p.loose);
+    const yaw = Math.min(2.2 * Math.min(1, speed / 7), (AGILITY * p.grip) / Math.max(speed, 1) + 0.1) * (1 + (DRIFT_TURN - 1) * p.loose);
     // In a drift the nose swings out to a slide angle: half of the full angle with the wheel straight, all of it
     // with the wheel turned into the bend, none with full opposite lock.
     const angle = DRIFT_ANGLE * (0.5 + 0.5 * clamp(p.steer * p.sliding, -1, 1)), path = p.steer * yaw * Math.sign(p.v || 1);
-    const rate = path + p.loose * clamp((slip + p.sliding * angle) * 3, -1.4, 1.4);
+    let rate = path + p.loose * clamp((slip + p.sliding * angle) * 3, -1.4, 1.4);
+    if (this.options.assist && p.v > ASSIST_SPEED && !p.sliding) {
+      const here = track.tan[p.loc.i], way = p.vx * here.x + p.vz * here.z < 0 ? -1 : 1, n = track.count;
+      const ahead = track.tan[(((p.loc.i + way * Math.round((speed * ASSIST_AHEAD) / track.step)) % n) + n) % n];
+      // Within ASSIST_EDGE metres of the road's edge the help also aims the nose a little back toward the road.
+      const inward = way * Math.sign(p.lat) * clamp((Math.abs(p.lat) - track.halfWidth) / ASSIST_EDGE + 1, 0, 1) * ASSIST_TURN_IN;
+      const off = wrapAngle(Math.atan2(ahead.x * way, ahead.z * way) + inward - p.h);
+      // The wheel cannot swing the nose more than ASSIST_MAX away from the road, so holding full lock never spins the car round.
+      if (rate * off > 0) rate *= clamp((ASSIST_MAX - Math.abs(off)) / ASSIST_FADE, 0, 1);
+      rate -= clamp(off * ASSIST_PULL, -yaw, yaw) * (1 - Math.abs(p.steer));
+    }
     p.h -= rate * dt;
     p.slipAngle = slip;
     const sin = Math.sin(p.h), cos = Math.cos(p.h);

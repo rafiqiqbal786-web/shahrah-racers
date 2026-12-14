@@ -1,7 +1,8 @@
 // Driving input. By default the car accelerates by itself, so the driver only steers, brakes and uses nitro.
-// Steering comes from the keyboard, from tilting the phone, or from touching the left/right half of the screen.
+// Steering comes from the keyboard, from tilting the phone, or from touching the left/right half of the screen
+// (touches steer only when tilt steering is off, so a resting thumb never turns the car).
 import { save } from './save.js';
-import { across } from './screen.js';
+import { across, turned } from './screen.js';
 
 const HOLD = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'brake', ArrowDown: 'brake',
@@ -11,21 +12,30 @@ const TAP = { KeyC: 'camera', KeyR: 'reset', KeyH: 'horn', Escape: 'pause', KeyP
 const DEAD_ZONE = 0.12;
 
 const held = new Set(), touches = new Map();
-let tilt = null;
-// TILT_REST: share of the tilt range around level that counts as straight ahead.
-const TILT_REST = 0.03, TILT_CURVE = 1.35, TILT_FOLLOW = 0.4;
+// tilt: the wheel position from the motion sensor (-1..1), null until the sensor reports.
+// up: the sign the sensor gives gravity along the picture's up-down axis, remembered while the phone lies too flat to tell.
+let tilt = null, up = 0;
+// TILT_REST: share of the tilt range around level that counts as straight ahead. UPRIGHT: gravity (m/s²) along the
+// picture's up-down axis above which the phone shows which way up it is held.
+const TILT_REST = 0.04, TILT_CURVE = 1.2, TILT_FOLLOW = 0.6, UPRIGHT = 2.5;
+const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-// The phone is held like a steering wheel, so gravity lies mostly along one screen axis and swings toward the
-// other as the wheel turns. Measuring that swing against the dominant axis gives the same direction whichever
-// way up the phone is held and whichever sign the browser reports gravity with (iOS and Android differ).
+// Steering is the angle between the picture's left-right axis and the horizon: lower the right hand to steer right.
+// That angle reads the same whether the phone is held upright like a wheel or lying nearly flat like a tray, so the
+// direction can never flip in the middle of a turn. Which device axis runs across the picture comes from the screen's
+// orientation; which way is up comes from gravity whenever the phone is upright enough, and until then from the
+// orientation (Apple devices report gravity with the opposite sign).
 function onMotion(event) {
   const g = event.accelerationIncludingGravity;
   if (g?.x == null) return;
-  const swing = Math.abs(g.x) > Math.abs(g.y) ? Math.sign(g.x) * g.y : -Math.sign(g.y) * g.x;
-  const lean = Math.max(-1, Math.min(1, swing / 9.81 / Math.sin((save.tilt * Math.PI) / 180)));
+  const angle = screen.orientation?.angle ?? 0, sideways = turned() || angle % 180 !== 0;
+  const rise = sideways ? g.x : g.y, run = sideways ? g.y : -g.x;
+  if (Math.abs(rise) > UPRIGHT) up = Math.sign(rise);
+  else if (!up) up = (angle >= 180 ? -1 : 1) * (APPLE ? -1 : 1);
+  const lean = Math.max(-1, Math.min(1, (up * Math.atan2(run, Math.hypot(rise, g.z ?? 0)) * 180) / Math.PI / save.tilt));
   // Fine near the middle, full lock at the full angle: small hand movements hold a line instead of twitching the car.
   const wheel = Math.sign(lean) * Math.max(0, (Math.abs(lean) - TILT_REST) / (1 - TILT_REST)) ** TILT_CURVE;
-  // The motion sensor is noisy, so each reading only moves the wheel part of the way.
+  // The motion sensor is noisy, so each reading only moves the wheel most of the way.
   tilt = (tilt ?? wheel) + (wheel - (tilt ?? wheel)) * TILT_FOLLOW;
 }
 
@@ -77,7 +87,7 @@ export function controlsHint() {
 export function readInput() {
   const pad = navigator.getGamepads?.().find(Boolean), press = (k) => Boolean(pad?.buttons[k]?.pressed), stick = pad?.axes[0] ?? 0;
   const keys = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
-  const touch = Math.max(-1, Math.min(1, [...touches.values()].reduce((sum, side) => sum + side, 0)));
+  const touch = tiltActive() ? 0 : Math.max(-1, Math.min(1, [...touches.values()].reduce((sum, side) => sum + side, 0)));
   const gas = held.has('gas') || press(7);
   return {
     steer: keys || touch || (Math.abs(stick) > DEAD_ZONE ? stick : 0) || (tiltActive() ? tilt : 0),

@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
+import { modelOf } from './models.js';
 import { COLORS, FINISHES, RIMS, RIM_COLORS, CALIPER_COLORS, GLOW_COLORS, LAMP_COLORS, TINTS, NITRO_FLAMES, PLATE_STYLES, factoryBuild } from './data.js';
 import { wrapTexture, WRAP_TILE } from './wraps.js';
 
@@ -398,13 +399,16 @@ export function buildCar(def, build = factoryBuild(def), fine = true) {
   const axleF = half - L * 0.18, axleR = -half + L * 0.19, hoodFront = belt - nose, deckTop = belt + 0.02 + shape.tail;
   const livery = build.livery, stripe = livery === 1 || livery === 3, twoTone = livery === 2 || livery === 3;
 
-  const paint = paintMaterial(build.paint, build.finish, build.wrap, build.second), second = paintMaterial(build.second, build.finish);
+  const paint = paintMaterial(build.paint, build.finish, build.wrap, build.second);
   const glass = new THREE.MeshStandardMaterial({ color: TINTS[build.tint].hex, roughness: 0.02, metalness: 0.75, transparent: true, opacity: 0.82, envMapIntensity: 1.5, emissive: 0xffffff, emissiveMap: glassCracks, emissiveIntensity: 0 });
   const lampHex = LAMP_COLORS[build.lamps].hex;
   // One lamp material per side (left, right), so a crash can put a single lamp out.
   const headLamps = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: lampHex, emissiveIntensity: 2.2, roughness: 0.1, ...DECAL }));
   const tailLamps = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0x7a0a0a, emissive: 0xff1010, emissiveIntensity: 0.6, roughness: 0.3, ...DECAL }));
   const rimMaterial = new THREE.MeshStandardMaterial({ color: RIM_COLORS[build.rimColor].hex, roughness: 0.25, metalness: 0.9 });
+  const model = def.model && modelOf(def.model, fine);
+  if (model) return fromModel(model, build, { paint, glass, head: headLamps, tail: tailLamps, rim: rimMaterial }, lampHex);
+  const second = paintMaterial(build.second, build.finish);
   const caliper = new THREE.MeshStandardMaterial({ color: CALIPER_COLORS[build.caliper].hex, roughness: 0.4, metalness: 0.3 });
   const plate = new THREE.MeshBasicMaterial({ map: plateTexture(build.plate || def.plate, PLATE_STYLES[build.plateStyle].inks), ...DECAL });
   const script = new THREE.MeshStandardMaterial({ map: nameTexture(def.name), transparent: true, roughness: 0.2, metalness: 0.9, ...DECAL });
@@ -489,16 +493,7 @@ export function buildCar(def, build = factoryBuild(def), fine = true) {
   parts.slab(cloth, 0.34, rise * 0.42, 0.2, -seatX, belt + 0.04 + rise * 0.21, seatZ);
   parts.add(helmet, new THREE.SphereGeometry(Math.min(0.125, rise * 0.24), 14, 10), -seatX, belt + 0.04 + rise * 0.6, seatZ + 0.03);
   // The steering wheel turns with the front wheels; the driver's gloves ride on its rim.
-  const helmParts = new Parts(), column = new THREE.Group();
-  helmParts.add(trim, new THREE.TorusGeometry(0.15, 0.017, 8, 24));
-  helmParts.slab(trim, 0.3, 0.035, 0.02, 0, 0, 0);
-  helmParts.slab(trim, 0.035, 0.15, 0.02, 0, -0.075, 0);
-  helmParts.add(emblem, new THREE.CircleGeometry(0.04, 16).rotateY(Math.PI), 0, 0, -0.012);
-  for (const side of [-1, 1]) helmParts.add(cloth, new THREE.SphereGeometry(0.04, 8, 6), side * 0.145, 0.03, -0.01);
-  const helm = helmParts.bake(new THREE.Group());
-  column.position.set(-seatX, belt + 0.11, seatZ + 0.52);
-  column.rotation.x = -0.35;
-  column.add(helm);
+  const { column, helm } = steeringWheel(-seatX, belt + 0.11, seatZ + 0.52);
 
   // Cockpit fittings, shown only to the cockpit camera: screen pillars, roof lining, door tops, instruments.
   const inside = new Parts(), a = new THREE.Vector3(), b = new THREE.Vector3(), roofHalf = widthAt(roofFront) * 0.93 * roofShare, base = widthAt(cowl) * 0.93;
@@ -513,8 +508,7 @@ export function buildCar(def, build = factoryBuild(def), fine = true) {
   inside.slab(cloth, roofHalf * 2, 0.02, roofFront - roofRear + 0.1, 0, H - 0.035, (roofFront + roofRear) / 2);
   inside.slab(cloth, roofHalf * 2, 0.05, 0.08, 0, H - 0.05, roofFront - 0.02);
   inside.slab(trim, 0.2, 0.055, 0.02, 0, H - 0.11, roofFront - 0.12);
-  inside.slab(cloth, 0.4, 0.1, 0.16, -seatX, belt + 0.13, seatZ + 0.76);
-  inside.add(dials, new THREE.PlaneGeometry(0.34, 0.085).rotateY(Math.PI), -seatX, belt + 0.13, seatZ + 0.675);
+  instruments(inside, -seatX, belt + 0.13, seatZ + 0.675);
   inside.add(display, new THREE.PlaneGeometry(0.2, 0.12).rotateY(Math.PI), 0, belt + 0.08, cowl - 0.5);
   const cockpit = inside.bake(new THREE.Group()), cabinLight = new THREE.PointLight(0xfff1e0, 0.5, 2.5);
   cabinLight.position.set(0, H - 0.1, seatZ + 0.3);
@@ -720,13 +714,8 @@ export function buildCar(def, build = factoryBuild(def), fine = true) {
     parts.drum(trim, 0.04, 0.165, x, y, z - 0.012);
     parts.add(trim, new THREE.TorusGeometry(0.064, 0.013, 6, 16), x, y, z - 0.004);
   }
-  const flameMaterial = new THREE.MeshBasicMaterial({ color: NITRO_FLAMES[build.flame].hex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-  const flames = (tips.length ? tips : [[-W * 0.2, ride + 0.2], [W * 0.2, ride + 0.2]]).map(([x, y]) => {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.07, 1.1, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.55), flameMaterial);
-    flame.position.set(x, y, -half - 0.08);
-    flame.visible = false;
-    return flame;
-  });
+  const flameMaterial = flameGlow(build);
+  const flames = (tips.length ? tips : [[-W * 0.2, ride + 0.2], [W * 0.2, ride + 0.2]]).map(([x, y]) => nitroFlame(flameMaterial, x, y, -half - 0.08));
 
   const shell = parts.bake(new THREE.Group());
   shell.add(body, cabin, column, cockpit);
@@ -747,30 +736,106 @@ export function buildCar(def, build = factoryBuild(def), fine = true) {
   }
   shell.add(...lips.bake(new THREE.Group()).children);
 
-  // Soft shadow where the car meets the road, and lamp glows that the race switches on in the dark.
-  const shadow = contactShadow(W, L);
-  const beams = new THREE.Group(), tailGlow = lampGlow(0xff2a1a), headGlow = lampGlow(lampHex);
-  for (const side of [-1, 1]) for (const [material, size, z, y] of [[headGlow, 1.1, endZ(w * 0.68, 1) + 0.05, hoodFront - 0.08], [tailGlow, 0.55, -endZ(w * 0.68, -1) - 0.05, tailY]]) {
+  car.userData = {
+    wheels, steer, shell, head: headLamps, tail: tailLamps, paint, glass, body, helm, cockpit, radius: R, flames, len: L, wid: W, lampHex,
+    eye: new THREE.Vector3(0, belt + 0.26, cowl + 0.25), seat: new THREE.Vector3(-seatX, belt + 0.04 + rise * 0.62, seatZ + 0.2),
+  };
+  return ground(car, build, [w * 0.68, hoodFront - 0.08, endZ(w * 0.68, 1) + 0.05], [w * 0.68, tailY, -endZ(w * 0.68, -1) - 0.05]);
+}
+
+// The steering wheel (helm, turns on z) on its raked column at a spot; the driver's gloves ride on its rim.
+function steeringWheel(x, y, z) {
+  const parts = new Parts(), column = new THREE.Group();
+  parts.add(trim, new THREE.TorusGeometry(0.15, 0.017, 8, 24));
+  parts.slab(trim, 0.3, 0.035, 0.02, 0, 0, 0);
+  parts.slab(trim, 0.035, 0.15, 0.02, 0, -0.075, 0);
+  parts.add(emblem, new THREE.CircleGeometry(0.04, 16).rotateY(Math.PI), 0, 0, -0.012);
+  for (const side of [-1, 1]) parts.add(cloth, new THREE.SphereGeometry(0.04, 8, 6), side * 0.145, 0.03, -0.01);
+  const helm = parts.bake(new THREE.Group());
+  column.position.set(x, y, z);
+  column.rotation.x = -0.35;
+  column.add(helm);
+  return { column, helm };
+}
+
+// The instrument binnacle with its dials facing the driver at a spot.
+function instruments(parts, x, y, z) {
+  parts.slab(cloth, 0.4, 0.1, 0.16, x, y, z + 0.085);
+  parts.add(dials, new THREE.PlaneGeometry(0.34, 0.085).rotateY(Math.PI), x, y, z);
+}
+
+const flameGlow = (build) => new THREE.MeshBasicMaterial({ color: NITRO_FLAMES[build.flame].hex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+
+function nitroFlame(material, x, y, z) {
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.07, 1.1, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.55), material);
+  flame.position.set(x, y, z);
+  flame.visible = false;
+  return flame;
+}
+
+// Finishes a car whose userData holds its parts: the soft shadow where it meets the road, the lamp glows the race
+// switches on in the dark (head and tail: [x, y, z] of the right-hand lamp), underglow neon, and which parts cast shadows.
+function ground(car, build, head, tail) {
+  const data = car.userData, shadow = contactShadow(data.wid, data.len), beams = new THREE.Group(), tailGlow = lampGlow(0xff2a1a), headGlow = lampGlow(data.lampHex);
+  for (const side of [-1, 1]) for (const [material, size, [x, y, z]] of [[headGlow, 1.1, head], [tailGlow, 0.55, tail]]) {
     const glow = new THREE.Sprite(material);
-    glow.position.set(side * w * 0.68, y, z);
+    glow.position.set(side * x, y, z);
     glow.scale.setScalar(size);
     beams.add(glow);
   }
   beams.visible = false;
   car.add(shadow, beams);
-
   if (build.glow > 0) {
-    const neon = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.9, L * 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowSpot, color: GLOW_COLORS[build.glow].hex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const neon = new THREE.Mesh(new THREE.PlaneGeometry(data.wid * 1.9, data.len * 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowSpot, color: GLOW_COLORS[build.glow].hex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     neon.position.y = 0.04;
     car.add(neon);
   }
-
-  car.traverse((node) => { node.castShadow = node.isMesh && node.material.depthWrite !== false && node.parent !== cockpit; });
-  car.userData = {
-    wheels, steer, shell, shadow, beams, tailGlow, head: headLamps, tail: tailLamps, paint, glass, body, helm, cockpit, radius: R, flames, len: L, wid: W, lampHex,
-    eye: new THREE.Vector3(0, belt + 0.26, cowl + 0.25), seat: new THREE.Vector3(-seatX, belt + 0.04 + rise * 0.62, seatZ + 0.2),
-  };
+  car.traverse((node) => { node.castShadow = node.isMesh && node.material.depthWrite !== false && node.parent !== data.cockpit; });
+  Object.assign(data, { shadow, beams, tailGlow });
   return car;
+}
+
+// A car from a real 3D model (see models.js), dressed in this build's materials ({ paint, glass, head, tail, rim },
+// by part role). It answers to the race exactly like a code-built car; the body-kit options do not apply to it.
+function fromModel(model, build, dress, lampHex) {
+  const car = new THREE.Group(), shell = new THREE.Group(), wheels = [], steer = [], [seatX, seatY, seatZ] = model.seat;
+  let body;
+  for (const { role, material, geometry } of model.body) {
+    SHARED.add(material).add(geometry);
+    // The painted panels are this car's own copy, so a crash can dent them.
+    const mesh = new THREE.Mesh(role === 'paint' ? geometry.clone() : geometry, dress[role] ?? material);
+    if (role === 'paint') body = mesh;
+    shell.add(mesh);
+  }
+  for (const { centre, parts } of model.wheels) {
+    const pivot = new THREE.Group(), rolling = new THREE.Group();
+    for (const { role, material, geometry } of parts) {
+      SHARED.add(material).add(geometry);
+      rolling.add(new THREE.Mesh(geometry, dress[role] ?? material));
+    }
+    pivot.position.copy(centre);
+    pivot.add(rolling);
+    car.add(pivot);
+    wheels.push(rolling);
+    if (centre.z > 0) steer.push(pivot);
+  }
+  // What the cockpit camera sees: the wheel, the instruments and a screen, lit by a cabin lamp.
+  const { column, helm } = steeringWheel(seatX, seatY - 0.22, seatZ + 0.32), inside = new Parts(), cabinLight = new THREE.PointLight(0xfff1e0, 0.5, 2.5);
+  instruments(inside, seatX, seatY - 0.2, seatZ + 0.475);
+  inside.add(display, new THREE.PlaneGeometry(0.2, 0.12).rotateY(Math.PI), 0, seatY - 0.25, seatZ + 0.5);
+  const cockpit = inside.bake(new THREE.Group()), flameMaterial = flameGlow(build);
+  cabinLight.position.set(0, seatY + 0.08, seatZ + 0.1);
+  cockpit.add(column, cabinLight);
+  cockpit.visible = false;
+  const flames = [-1, 1].map((side) => nitroFlame(flameMaterial, side * model.wid * 0.2, 0.3, -model.len / 2 - 0.08));
+  shell.add(cockpit);
+  car.add(shell, ...flames);
+  car.userData = {
+    wheels, steer, shell, head: dress.head, tail: dress.tail, paint: dress.paint, glass: dress.glass, body, helm, cockpit, radius: model.wheels[0].radius, flames,
+    len: model.len, wid: model.wid, lampHex, eye: new THREE.Vector3(...model.eye), seat: new THREE.Vector3(...model.seat),
+  };
+  const lampAt = (box, z) => [Math.max(box.max.x, -box.min.x) * 0.7, (box.min.y + box.max.y) / 2, z];
+  return ground(car, build, lampAt(model.head, model.head.max.z + 0.05), lampAt(model.tail, model.tail.min.z - 0.05));
 }
 
 const DENT_REACH = 0.9, MAX_DENTS = 10;
@@ -812,10 +877,10 @@ export function buildGhost(def, build) {
   return car;
 }
 
-// Frees one vehicle's own geometry, materials and textures; shared parts stay alive.
+// Frees one vehicle's own geometry, materials and textures; shared parts (and the loaded models' parts) stay alive.
 export function disposeCar(car) {
   car.traverse((node) => {
-    node.geometry?.dispose();
+    if (!SHARED.has(node.geometry)) node.geometry?.dispose();
     for (const material of [].concat(node.material ?? [])) {
       if (SHARED.has(material)) continue;
       if (material.map && !SHARED.has(material.map)) material.map.dispose();
