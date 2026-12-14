@@ -10,29 +10,34 @@ const BARRIER_HEIGHT = 0.85, BARRIER_DEPTH = 0.4;
 const SHADOW_RANGE = 70;
 const NARROW_RAMP = 30;
 const STRIKE_EVERY = 9;
+// Barrier light strips as colours brighter than white, so they bloom: [outside, inside] of the loop.
+const NEON = [[0.25, 1.7, 2.6], [2.8, 1.1, 0.25]];
 // Bridges: samples over which the banks fall away under each end of the deck, and half the width of the water below.
 const BANK = 6, WATER_REACH = 190;
 const { clamp } = THREE.MathUtils;
 
-function roadTexture() {
+// Tarmac with lane lines. Two-way roads get a solid yellow centre line; one-way highways only white dashes.
+function roadTexture(lanes, oneWay) {
   return canvasTexture(512, 1024, (g) => {
+    const lane = 472 / lanes;
     g.fillStyle = '#34363a';
     g.fillRect(0, 0, 512, 1024);
-    for (const x of [70, 185, 325, 440]) {
-      const track = g.createLinearGradient(x - 34, 0, x + 34, 0);
+    for (let k = 0; k < lanes; k++) for (const wheel of [0.28, 0.72]) {
+      const x = 20 + (k + wheel) * lane, half = lane * 0.2, track = g.createLinearGradient(x - half, 0, x + half, 0);
       track.addColorStop(0, 'rgba(0,0,0,0)');
-      track.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+      track.addColorStop(0.5, 'rgba(0,0,0,0.2)');
       track.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = track;
-      g.fillRect(x - 34, 0, 68, 1024);
+      g.fillRect(x - half, 0, half * 2, 1024);
     }
     g.fillStyle = '#d9d6cb';
     g.fillRect(16, 0, 8, 1024);
     g.fillRect(488, 0, 8, 1024);
-    g.fillRect(126, 0, 6, 400);
-    g.fillRect(380, 0, 6, 400);
-    g.fillStyle = '#c99a1a';
-    g.fillRect(253, 0, 7, 1024);
+    for (let k = 1; k < lanes; k++) {
+      const centre = !oneWay && k === lanes / 2;
+      g.fillStyle = centre ? '#c99a1a' : '#d9d6cb';
+      g.fillRect(20 + k * lane - 3, 0, centre ? 7 : 6, centre ? 1024 : 400);
+    }
     grain(g, 512, 1024, 26000, 3, 0.16);
     g.strokeStyle = 'rgba(12,12,13,0.5)';
     for (let k = 0; k < 7; k++) {
@@ -315,7 +320,7 @@ export class Track {
       data.pos.push(p.x + right.x * lat, p.y + 0.02, p.z + right.z * lat);
       data.uv.push(r, (raw * this.step) / 12);
     });
-    const wet = this.weather.wet ?? 0, tarmac = new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.8 - wet * 0.35 });
+    const wet = this.weather.wet ?? 0, tarmac = new THREE.MeshStandardMaterial({ map: roadTexture(theme.lanes ?? 4, theme.oneWay), roughness: 0.72 - wet * 0.3 });
     if (wet === 1) Object.assign(tarmac, { roughness: 1, roughnessMap: puddleTexture(), color: new THREE.Color(0x9a9da3) });
     const surface = new THREE.Mesh(road, tarmac);
     surface.receiveShadow = true;
@@ -332,6 +337,17 @@ export class Track {
       const wall = new THREE.Mesh(barrier, concrete);
       wall.castShadow = wall.receiveShadow = true;
       this.group.add(wall);
+    }
+
+    // City maps after dark: a strip of light along the top of each barrier, cold on one side and warm on the other.
+    if (theme.neon && this.time.lit) {
+      for (const [side, color] of [[-1, NEON[0]], [1, NEON[1]]]) {
+        const strip = ribbon(this.count, 2, (i, r, raw, data) => {
+          const p = this.pos[i], right = this.right[i], lat = side * (hw + BARRIER_GAP + 0.14 + r * 0.12);
+          data.pos.push(p.x + right.x * lat, p.y + BARRIER_HEIGHT + 0.03, p.z + right.z * lat);
+        });
+        this.group.add(new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.DoubleSide })));
+      }
     }
 
     const span = 2 * (hw + BARRIER_GAP), heading = Math.atan2(this.tan[0].x, this.tan[0].z);

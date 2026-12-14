@@ -51,6 +51,13 @@ const tiltActive = () => tilt !== null && save.steering === 'tilt';
 
 const onPhone = () => matchMedia('(pointer: coarse)').matches;
 
+// On a phone the game goes full screen and pins the screen sideways, so tilting to steer cannot flip it upright.
+// Browsers only allow this from a tap; where it is not allowed (iPhones) the "turn your phone" notice covers it.
+export function lockLandscape() {
+  if (!onPhone() || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+
 // How to drift, in the words of the controls the player has.
 export const driftHint = () => (onPhone() ? 'Hold DRIFT and steer to slide round the bend' : 'Hold SPACE and steer to slide round the bend');
 

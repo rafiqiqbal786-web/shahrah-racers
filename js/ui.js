@@ -4,7 +4,7 @@ import { save, persist, buildOf } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const STATS = [['Top speed', 'top', 520, ' km/h'], ['Acceleration', 'accel', 19, ''], ['Handling', 'grip', 43, ''], ['Nitro', 'nitro', 6.2, ' s']];
-const QUICK_MODES = ['race', 'duel', 'drag', 'elimination', 'drift', 'pursuit', 'checkpoint', 'overtake', 'speedtrap'];
+const QUICK_MODES = ['race', 'duel', 'drag', 'elimination', 'drift', 'pursuit', 'checkpoint', 'overtake', 'speedtrap', 'rush'];
 const MPH = 0.621371;
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 const stars = (count) => '★'.repeat(count) + '☆'.repeat(3 - count);
@@ -188,32 +188,129 @@ function drawMinimap(dots) {
   }
 }
 
-// Rev counter ring with the nitro level inside it. zone: [from, to] rev band of a perfect drag-race shift, drawn in green.
-function drawDial(rpm, nitro, boost, zone) {
-  const g = $('hudDial').getContext('2d'), from = Math.PI * 0.75, sweep = Math.PI * 1.5;
-  const arc = (radius, share, width, color) => {
+// The gauge is drawn at twice its screen size to stay sharp. Angles: the scale sweeps three quarters of a turn,
+// open at the bottom, where the trip meter sits.
+const DIAL = 600, MID = DIAL / 2, FROM = Math.PI * 0.75, SWEEP = Math.PI * 1.5, REV_MAX = 9, REDLINE = 7.5, NITRO_CELLS = 24, SHIFT_LAMPS = 7;
+const onArc = (share) => FROM + SWEEP * share;
+
+// The parts of the gauge that never change, drawn once: face, bezel, rev scale with numbers and the red zone.
+const dialFace = (() => {
+  const face = document.createElement('canvas'), g = face.getContext('2d'), glass = g.createRadialGradient(MID, MID * 0.7, 20, MID, MID, 290);
+  face.width = face.height = DIAL;
+  glass.addColorStop(0, 'rgba(34,38,48,0.86)');
+  glass.addColorStop(1, 'rgba(6,7,10,0.9)');
+  g.fillStyle = glass;
+  g.beginPath();
+  g.arc(MID, MID, 290, 0, 7);
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(244,239,228,0.28)';
+  g.stroke();
+  g.lineCap = 'butt';
+  g.lineWidth = 9;
+  g.strokeStyle = '#d8243c';
+  g.beginPath();
+  g.arc(MID, MID, 262, onArc(REDLINE / REV_MAX), onArc(1));
+  g.stroke();
+  g.font = '600 40px Teko, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (let k = 0; k <= REV_MAX * 5; k++) {
+    const a = onArc(k / (REV_MAX * 5)), major = k % 5 === 0, red = k / 5 >= REDLINE, cos = Math.cos(a), sin = Math.sin(a), inner = major ? 226 : 244;
+    g.lineWidth = major ? 5 : 2;
+    g.strokeStyle = red ? '#ff4d5e' : major ? '#f4efe4' : 'rgba(244,239,228,0.5)';
     g.beginPath();
-    g.arc(110, 110, radius, from, from + sweep * share);
-    g.lineWidth = width;
-    g.strokeStyle = color;
+    g.moveTo(MID + cos * inner, MID + sin * inner);
+    g.lineTo(MID + cos * 258, MID + sin * 258);
     g.stroke();
-  };
-  g.clearRect(0, 0, 220, 220);
-  arc(96, 1, 14, 'rgba(10,11,14,0.55)');
-  arc(96, Math.min(1, rpm), 14, rpm > 0.9 ? '#d8243c' : rpm > 0.75 ? '#f2b705' : '#f4efe4');
-  if (zone) {
+    if (!major) continue;
+    g.fillStyle = red ? '#ff4d5e' : 'rgba(244,239,228,0.85)';
+    g.fillText(k / 5, MID + cos * 198, MID + sin * 198 + 3);
+  }
+  g.font = '500 22px Rajdhani, sans-serif';
+  g.fillStyle = 'rgba(169,163,148,0.9)';
+  g.fillText('RPM x1000', MID, MID - 132);
+  return face;
+})();
+
+// Gauge cluster: rev scale with a needle and shift lamps, the nitro level as a ring of cells round the rim and the trip
+// meter in the gap at the bottom. zone: [from, to] rev band of a perfect drag-race shift, marked in green.
+function drawDial(rpm, nitro, boost, zone, trip) {
+  const g = $('hudDial').getContext('2d'), revs = Math.min(1, rpm), a = onArc(revs), hot = revs > REDLINE / REV_MAX;
+  g.clearRect(0, 0, DIAL, DIAL);
+  g.drawImage(dialFace, 0, 0);
+  g.lineCap = 'butt';
+  for (let k = 0; k < NITRO_CELLS; k++) {
     g.beginPath();
-    g.arc(110, 110, 106, from + sweep * zone[0], from + sweep * zone[1]);
-    g.lineWidth = 5;
+    g.arc(MID, MID, 280, onArc(k / NITRO_CELLS) + 0.012, onArc((k + 1) / NITRO_CELLS) - 0.012);
+    g.lineWidth = 10;
+    g.strokeStyle = (k + 0.5) / NITRO_CELLS > nitro ? 'rgba(55,200,255,0.16)' : boost ? '#ffffff' : '#37c8ff';
+    g.stroke();
+  }
+  // Rev band: a glowing sweep from idle to the needle.
+  const sweep = g.createConicGradient(FROM, MID, MID);
+  sweep.addColorStop(0, 'rgba(242,183,5,0.05)');
+  sweep.addColorStop(0.55 * 0.75, 'rgba(242,183,5,0.55)');
+  sweep.addColorStop(0.75, 'rgba(255,77,94,0.8)');
+  g.shadowColor = hot ? '#ff4d5e' : '#f2b705';
+  g.shadowBlur = 24;
+  g.beginPath();
+  g.arc(MID, MID, 240, FROM, a);
+  g.lineWidth = 26;
+  g.strokeStyle = sweep;
+  g.stroke();
+  if (zone) {
+    g.shadowColor = '#2bd66a';
+    g.beginPath();
+    g.arc(MID, MID, 262, onArc(zone[0]), onArc(zone[1]));
+    g.lineWidth = 9;
     g.strokeStyle = '#2bd66a';
     g.stroke();
   }
-  arc(80, 1, 6, 'rgba(10,11,14,0.55)');
-  arc(80, nitro, 6, boost ? '#ffffff' : '#37c8ff');
+  g.shadowColor = '#ff6a3c';
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(MID + Math.cos(a) * 150, MID + Math.sin(a) * 150);
+  g.lineTo(MID + Math.cos(a) * 256, MID + Math.sin(a) * 256);
+  g.lineWidth = 7;
+  g.strokeStyle = '#ff6a3c';
+  g.stroke();
+  // Shift lamps come on one by one over the top third of the revs; at the limit they all flash.
+  const flash = revs > 0.96 && Math.floor(performance.now() / 70) % 2 === 0;
+  for (let k = 0; k < SHIFT_LAMPS; k++) {
+    const on = !flash && revs > 0.66 + (k / SHIFT_LAMPS) * 0.3, color = k < 3 ? '#2bd66a' : k < 5 ? '#f2b705' : '#ff4d5e';
+    g.shadowColor = color;
+    g.shadowBlur = on ? 16 : 0;
+    g.fillStyle = on ? color : 'rgba(244,239,228,0.14)';
+    g.beginPath();
+    g.arc(MID + (k - (SHIFT_LAMPS - 1) / 2) * 26, MID - 96, 8, 0, 7);
+    g.fill();
+  }
+  g.shadowBlur = 0;
+  g.font = '500 30px Rajdhani, sans-serif';
+  g.textAlign = 'center';
+  g.fillStyle = 'rgba(244,239,228,0.75)';
+  g.fillText(`TRIP ${trip.toFixed(1).padStart(5, '0')}`, MID, DIAL - 44);
+  g.fillStyle = boost ? '#ffffff' : '#37c8ff';
+  g.fillText(`N₂O ${Math.round(nitro * 100)}%`, MID, DIAL - 78);
+}
+
+// Shows each new stunt as a line that floats up and fades: "+1,058 NEAR MISS".
+function popUp({ label, points }) {
+  const line = document.createElement('p');
+  line.innerHTML = `<b>+${points.toLocaleString()}</b> ${label}`;
+  line.onanimationend = () => line.remove();
+  $('hudPops').prepend(line);
 }
 
 export function drawHud(h, dots, hint) {
-  const mph = save.units === 'mph';
+  const mph = save.units === 'mph', distance = h.trip * (mph ? MPH : 1);
+  $('hudScore').textContent = h.score.toLocaleString();
+  $('hudCombo').hidden = h.combo < 2;
+  $('hudComboX').textContent = `x${h.combo}`;
+  $('hudComboLeft').style.width = `${h.comboLeft * 100}%`;
+  h.popups.forEach(popUp);
+  $('hudPlace').textContent = h.place;
   $('hudPos').textContent = h.total > 1 ? `${h.position}/${h.total}` : '';
   $('hudLap').textContent = h.lap;
   $('hudTower').innerHTML = h.total > 1 ? h.tower.map((r) => `<li class="${r.me ? 'me' : ''}">${r.name}<span>${r.me ? '' : `${r.gap > 0 ? '+' : ''}${r.gap} m`}</span></li>`).join('') : '';
@@ -224,17 +321,15 @@ export function drawHud(h, dots, hint) {
   $('hudSpeed').textContent = Math.round(h.kmh * (mph ? MPH : 1));
   $('hudUnit').textContent = mph ? 'mph' : 'km/h';
   $('hudGear').textContent = h.gear;
-  $('hudNitro').style.width = `${h.nitro * 100}%`;
   $('hudHealth').style.width = `${h.health * 100}%`;
   $('hudBustedLabel').hidden = $('hudBustedBar').hidden = h.busted <= 0;
   $('hudBusted').style.width = `${h.busted * 100}%`;
-  $('hudStyle').textContent = h.style ? `STYLE ${h.style.toLocaleString()}` : '';
   $('hudMsg').textContent = h.message;
   $('hudMsg').className = h.warn ? 'warn' : h.big ? '' : 'note';
   $('hud').classList.toggle('boost', h.boost);
   $('hud').classList.toggle('draft', h.draft);
   $('hud').classList.toggle('bend', h.bend);
-  drawDial(h.rpm, h.nitro, h.boost, h.zone);
+  drawDial(h.rpm, h.nitro, h.boost, h.zone, distance);
   drawMinimap(dots);
 }
 

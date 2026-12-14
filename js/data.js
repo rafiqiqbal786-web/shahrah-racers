@@ -193,8 +193,11 @@ export const RIVALS = [
 ];
 
 // Cruising speed range of each kind of traffic, km/h.
-export const TRAFFIC_SPEED = { rickshaw: [45, 60], bike: [60, 85], bus: [55, 80], truck: [45, 70], van: [70, 90], car: [80, 120] };
-export const TRAFFIC_LANES = [-0.62, -0.22, 0.18];
+export const TRAFFIC_SPEED = { rickshaw: [45, 60], bike: [60, 85], bus: [55, 80], truck: [45, 70], van: [70, 90], car: [80, 120], pickup: [75, 110], container: [60, 85], tanker: [55, 80] };
+// Traffic lanes as shares of half the road width: back for oncoming traffic, forth for traffic going the player's way.
+export const lanesOf = (theme) => (theme.oneWay ? { back: [], forth: [-0.83, -0.5, -0.17, 0.17, 0.5, 0.83] } : { back: [-0.62], forth: [-0.22, 0.18] });
+// Traffic further than this from the player (metres) is not drawn.
+export const TRAFFIC_SIGHT = 380;
 
 
 const SKY_DAY = 0x3d7fd9, SKY_NIGHT = 0x02040b;
@@ -202,19 +205,29 @@ const SKY_DAY = 0x3d7fd9, SKY_NIGHT = 0x02040b;
 // wobble: [waves per lap, fraction of radius, phase] shapes the loop. hills: [waves, metres, phase].
 // rise/drop: metres the land climbs on the outside and falls on the inside of the loop.
 // bazaars: [start, end, metres] stretches of the lap where stalls take over the inside edge of the road.
-// places: [name, name in Urdu, km] for the green road signs. landmarks: [kind, lap fraction] (kinds are built in scenery.js).
-// bridges: [start, end, kind] lap fractions carried over a river on a 'truss', 'arch' or 'cable' bridge; gorge: its depth in metres.
+// places: [name, name in Urdu, km] for the green road signs. landmarks: [kind, lap fraction, side] (kinds are built in scenery.js).
+// bridges: [start, end, kind] lap fractions carried over a river on a 'truss', 'arch', 'cable' or 'stay' bridge; gorge: its depth in metres.
 // flyovers and footbridges: lap fractions where an elevated road or a pedestrian bridge crosses over the track.
+// lanes: lanes painted on the road (4 unless given), oneWay: no oncoming traffic. sides: which sides of the road the city stands on
+// (1 inside the loop, -1 outside), towers: distant skyscrapers of the skyline, neon: light strips on the barriers and lit bridge steel.
 // tunnel: [start, end] lap fractions under a concrete gallery. houses: village clusters. snow: snowfall can be chosen here.
 export const TRACKS = [
   { id: 'karachi', name: 'Karachi Sea View', blurb: 'Wide coastal boulevard. Flat and very fast.', radius: 600, width: 18,
     wobble: [[2, 0.18, 0.3], [3, 0.08, 2.1], [6, 0.025, 1]], hills: [],
     theme: { barrier: ['#c9a227', '#232326'], ground: 0x6b6a5e, far: 0xcdb98a, shoulder: 0x8a8578, rise: -3, drop: 0.5, rough: 0, base: 0x1b6f8c, baseY: -1.2, inner: 0x5d5c52,
       traffic: { count: 34, mix: ['rickshaw', 'rickshaw', 'bike', 'bike', 'bus', 'car', 'car', 'van', 'truck'] },
-      trees: { kind: 'palm', count: 260, near: true }, buildings: 420, bazaars: [[0.1, 0.2, 5], [0.43, 0.52, 5], [0.7, 0.82, 5]], lamps: 9, rocks: 0, peaks: 0,
-      sky: { day: [SKY_DAY, 0xd9d6c6], night: [SKY_NIGHT, 0x1b2036] }, fog: [0.00075, 0.0011], town: 'KARACHI', motto: 'City of lights', places: [['CLIFTON', 'کلفٹن', 4], ['SADDAR', 'صدر', 9], ['HAWKE\'S BAY', 'ہاکس بے', 24]], landmarks: [['mausoleum', 0.31], ['clock', 0.61]],
+      trees: { kind: 'palm', count: 260, near: true }, buildings: 420, sides: [1], towers: 70, neon: true, bazaars: [[0.1, 0.2, 5], [0.43, 0.52, 5], [0.7, 0.82, 5]], lamps: 9, rocks: 0, peaks: 0,
+      sky: { day: [SKY_DAY, 0xd9d6c6], night: [SKY_NIGHT, 0x1b2036] }, fog: [0.00075, 0.0011], town: 'KARACHI', motto: 'City of lights', places: [['CLIFTON', 'کلفٹن', 4], ['SADDAR', 'صدر', 9], ['HAWKE\'S BAY', 'ہاکس بے', 24]], landmarks: [['mausoleum', 0.31], ['clock', 0.61], ['wheel', 0.24, -1]],
       bridges: [[0.85, 0.895, 'cable']], gorge: 9, flyovers: [0.26, 0.56], footbridges: [0.05, 0.36, 0.66, 0.95],
       nightGlow: 1.4 } },
+  { id: 'faisal', name: 'Shahrah-e-Faisal', blurb: 'Six-lane city highway under the towers. Heavy traffic.', radius: 840, width: 25,
+    wobble: [[2, 0.2, 1.1], [3, 0.07, 0.4], [5, 0.03, 2]], hills: [[3, 3.5, 0.6]],
+    theme: { barrier: ['#d5d2c8', '#232326'], ground: 0x57564f, far: 0x6a665c, shoulder: 0x7c7870, rise: 0.5, drop: 0.5, rough: 0, base: 0x4c4a44, baseY: -1.5, inner: 0x4d5a5e, lanes: 6, oneWay: true,
+      traffic: { count: 84, mix: ['car', 'car', 'car', 'pickup', 'pickup', 'van', 'truck', 'container', 'container', 'tanker', 'bus', 'bike'] },
+      trees: { kind: 'palm', count: 320, near: true }, buildings: 640, sides: [-1, 1], towers: 170, neon: true, lamps: 8, rocks: 0, peaks: 0,
+      sky: { day: [SKY_DAY, 0xd9d6c6], night: [SKY_NIGHT, 0x1d2038] }, fog: [0.0006, 0.0009], town: 'KARACHI', motto: 'Shahrah-e-Faisal', places: [['SADDAR', 'صدر', 3], ['NURSERY', 'نرسری', 7], ['DRIGH ROAD', 'ڈرگ روڈ', 12], ['AIRPORT', 'ایئرپورٹ', 16]], landmarks: [['wheel', 0.47, 1]],
+      bridges: [[0.2, 0.25, 'stay'], [0.68, 0.72, 'arch']], gorge: 10, flyovers: [0.4, 0.9], footbridges: [0.08, 0.33, 0.55, 0.8],
+      nightGlow: 1.5 } },
   { id: 'naran', name: 'Naran-Kaghan', blurb: 'Alpine valley sweepers under snow peaks.', radius: 560, width: 15,
     wobble: [[2, 0.14, 1.2], [3, 0.12, 0.5], [5, 0.05, 2.2], [8, 0.02, 0.7]], hills: [[1, 38, 0.5], [3, 10, 1.4]],
     theme: { barrier: ['#d5d2c8', '#232326'], ground: 0x4f7a3a, far: 0x6d6f66, shoulder: 0x7c7668, rise: 95, drop: 30, rough: 16, snowLine: 105, base: 0x3d5a34, baseY: -90, inner: 0x2f7f93,
@@ -251,7 +264,7 @@ export const TRACKS = [
 export const TIMES = {
   day: { name: 'Day', sun: [0.45, 0.7, 0.3], light: 0xfff1d6, power: 2.8, fill: 1.3, env: 0.7 },
   dawn: { name: 'Dawn', sun: [0.75, 0.2, -0.35], light: 0xffd0a8, power: 2, fill: 0.95, env: 0.65, sky: [0x4f74b8, 0xf0cdb0], glow: 0xffb27a },
-  dusk: { name: 'Sunset', sun: [-0.8, 0.14, 0.3], light: 0xff9c5a, power: 1.9, fill: 0.8, env: 0.65, sky: [0x27356b, 0xe89058], glow: 0xff6a2a, lit: true },
+  dusk: { name: 'Sunset', sun: [-0.8, 0.14, 0.3], light: 0xff9c5a, power: 1.9, fill: 0.8, env: 0.7, sky: [0x232a6e, 0xe8805e], glow: 0xff5a30, lit: true },
   night: { name: 'Night', sun: [-0.3, 0.55, -0.5], light: 0x9fb4ff, power: 1, fill: 2.4, env: 1.5, lit: true, dark: true },
 };
 
@@ -282,14 +295,17 @@ export const MODES = {
   checkpoint: { name: 'Checkpoint', goal: 'Reach each checkpoint before the clock hits zero', lapped: true },
   overtake: { name: 'Overtake', goal: 'Pass traffic vehicles before time runs out', timed: 90 },
   speedtrap: { name: 'Speed trap', goal: 'Hit the four speed traps of each lap flat out', lapped: true },
+  rush: { name: 'Highway rush', goal: 'Weave through traffic at speed: near misses build the combo and the score', timed: 120 },
   trial: { name: 'Time trial', goal: 'Set your best lap on an empty road' },
   free: { name: 'Free drive', goal: 'Cruise with traffic, no rules' },
 };
 
-// Star targets of the score modes: drift points, vehicles overtaken, share of top speed held through the traps.
-export const TARGETS = { drift: [700, 1800, 3500], overtake: [12, 20, 28], speedtrap: [0.5, 0.64, 0.76] };
+// Star targets of the score modes: drift points, vehicles overtaken, share of top speed held through the traps, rush score.
+export const TARGETS = { drift: [700, 1800, 3500], overtake: [12, 20, 28], speedtrap: [0.5, 0.64, 0.76], rush: [25000, 60000, 110000] };
+// Score: each stunt adds one step to the combo multiplier (up to COMBO_MAX); the combo ends COMBO_TIME seconds after the last stunt.
+export const COMBO_MAX = 10, COMBO_TIME = 5;
 
-// Career events in four chapters. boss: index into RIVALS for duels. All are open from the start.
+// Career events in six chapters. boss: index into RIVALS for duels. All are open from the start.
 // light and weather are keys of TIMES and WEATHERS. time: seconds on the clock in timed events.
 const event = (mode, track, light, laps, rivals, difficulty, extra = {}) => ({ mode, track, light, weather: 'clear', laps, rivals, difficulty, traffic: mode !== 'drift' && mode !== 'drag', ...extra });
 export const CHAPTERS = [
@@ -308,6 +324,9 @@ export const CHAPTERS = [
   { name: 'Storm Season', events: [
     event('race', 'karachi', 'dusk', 2, 5, 1, { weather: 'rain' }), event('drag', 'karachi', 'night', 0, 1, 1, { boss: 0 }), event('checkpoint', 'murree', 'dawn', 2, 0, 2, { weather: 'fog' }),
     event('race', 'naran', 'day', 2, 6, 2, { weather: 'snow' }), event('drag', 'khyber', 'dusk', 0, 1, 2, { boss: 7 }), event('duel', 'swat', 'night', 2, 1, 2, { boss: 9, weather: 'rain' }) ] },
+  { name: 'Shahrah-e-Faisal', events: [
+    event('rush', 'faisal', 'dusk', 0, 0, 1, { time: 120 }), event('race', 'faisal', 'night', 2, 5, 1), event('overtake', 'faisal', 'dusk', 0, 0, 2, { time: 90 }),
+    event('speedtrap', 'faisal', 'night', 2, 0, 2), event('elimination', 'faisal', 'dusk', 0, 7, 2), event('duel', 'faisal', 'night', 2, 1, 2, { boss: 6 }) ] },
 ];
 export const EVENTS = CHAPTERS.flatMap((chapter) => chapter.events);
 
@@ -327,7 +346,7 @@ export const weatherChoices = (track) => Object.keys(WEATHERS).filter((id) => id
 export function dailyEvent(date) {
   let seed = [...date].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 7) % 2147483647;
   const pick = (list) => list[(seed = (seed * 48271) % 2147483647) % list.length];
-  const mode = pick(['race', 'elimination', 'drift', 'checkpoint', 'overtake', 'speedtrap', 'pursuit', 'drag']), track = pick(TRACKS).id;
+  const mode = pick(['race', 'elimination', 'drift', 'checkpoint', 'overtake', 'speedtrap', 'pursuit', 'drag', 'rush']), track = pick(TRACKS).id;
   return { ...customEvent(mode, track, pick(Object.keys(TIMES)), pick(weatherChoices(track)), 1), daily: date };
 }
 export const DAILY_BONUS = 3;
@@ -348,6 +367,7 @@ export const ACHIEVEMENTS = [
   ['Collector', 'Earn 30 career stars', (s) => s.stars >= 30], ['Perfectionist', `Earn all ${EVENTS.length * 3} career stars`, (s) => s.stars >= EVENTS.length * 3],
   ['Storm chaser', 'Finish 10 events in rain, fog or snow', (s) => s.weather >= 10], ['Quarter-mile hero', 'Win 5 drag races', (s) => s.dragWins >= 5],
   ['Photographer', 'Save 5 photos in photo mode', (s) => s.photos >= 5], ['Regular', 'Complete 7 daily challenges', (s) => s.dailies >= 7],
+  ['High roller', 'Score 50,000 in one event', (s) => s.bestScore >= 50000], ['Untouchable', 'Reach a x10 combo', (s) => s.bestCombo >= COMBO_MAX],
   ['Rocket start', '10 perfect starts', (s) => s.perfectStarts >= 10], ['Slipstreamer', 'Draft for 5 minutes in total', (s) => s.draft >= 300],
 ].map(([name, text, test]) => ({ name, text, test }));
 

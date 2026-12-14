@@ -69,6 +69,47 @@ class Skids {
   }
 }
 
+const TRAIL_POINTS = 16, TRAIL_STEP = 0.4, TRAIL_WIDTH = 0.035;
+// Colours brighter than white so the streaks bloom: tail-lamp red, and the blue of a nitro burn.
+const TRAIL_RED = [1.7, 0.1, 0.06], TRAIL_BOOST = [0.4, 1.1, 2.2];
+
+// Light trail: a ribbon of light drawn out behind one tail lamp at speed, fading along its length.
+class Trail {
+  constructor(scene) {
+    const index = [];
+    for (let k = 0; k < TRAIL_POINTS - 1; k++) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
+    this.path = [];
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 6), 3));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 6), 3));
+    this.geo.setIndex(index);
+    this.mesh = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+
+  // at: the lamp now, right: the car's right vector, strength: 0..1, tone: one of the trail colours.
+  update(at, right, strength, tone) {
+    const { path } = this, jump = path.length ? path[0].distanceTo(at) : Infinity;
+    this.mesh.visible = strength > 0.02;
+    if (jump > 6) path.length = 0;
+    if (jump > TRAIL_STEP) {
+      path.unshift(at.clone());
+      path.length = Math.min(path.length, TRAIL_POINTS - 1);
+    }
+    if (!this.mesh.visible) return;
+    const { position, color } = this.geo.attributes, x = right.x * TRAIL_WIDTH, z = right.z * TRAIL_WIDTH;
+    for (let k = 0; k < TRAIL_POINTS; k++) {
+      const point = k ? path[Math.min(k - 1, path.length - 1)] : at, glow = strength * (1 - k / (TRAIL_POINTS - 1)) ** 2;
+      position.setXYZ(k * 2, point.x - x, point.y, point.z - z);
+      position.setXYZ(k * 2 + 1, point.x + x, point.y, point.z + z);
+      color.setXYZ(k * 2, tone[0] * glow, tone[1] * glow, tone[2] * glow);
+      color.setXYZ(k * 2 + 1, tone[0] * glow, tone[1] * glow, tone[2] * glow);
+    }
+    position.needsUpdate = color.needsUpdate = true;
+  }
+}
+
 const FALL = { rain: { count: 1500, speed: 34, streak: 0.8 }, snow: { count: 1300, speed: 2.4, streak: 0 } };
 const FALL_BOX = new THREE.Vector3(34, 20, 34);
 const wrap = (value, size) => ((value % size) + size) % size - size / 2;
@@ -109,7 +150,7 @@ class Fall {
 }
 
 const SMOKE = [0.85, 0.85, 0.85], DUST = [0.62, 0.52, 0.38], SPRAY = [0.72, 0.76, 0.82];
-const rearLeft = new THREE.Vector3(), rearRight = new THREE.Vector3(), side = new THREE.Vector3(), nose = new THREE.Vector3();
+const rearLeft = new THREE.Vector3(), rearRight = new THREE.Vector3(), side = new THREE.Vector3(), nose = new THREE.Vector3(), lamp = new THREE.Vector3();
 
 // All of a race's particle effects, driven from the player's car each frame.
 export class Effects {
@@ -119,20 +160,24 @@ export class Effects {
     this.smoke = new Puffs(this.group, 260, 1.5, THREE.NormalBlending, 1.1);
     this.sparks = new Puffs(this.group, 90, 0.22, THREE.AdditiveBlending, 0.45);
     this.skids = new Skids(this.group, 500);
+    this.trails = [new Trail(this.group), new Trail(this.group)];
     this.fall = fall ? new Fall(this.group, fall) : null;
     this.wet = wet;
     this.last = null;
   }
 
-  // sliding: 0..1 tyre slip, dusty: off the tarmac, speed in m/s, hurt: 0..1 damage, covered: under a roof.
-  update(dt, mesh, { sliding, dusty, speed, hurt, covered }, eye) {
+  // sliding: 0..1 tyre slip, dusty: off the tarmac, speed in m/s, hurt: 0..1 damage, covered: under a roof,
+  // trail: 0..1 strength of the tail-lamp light trails, boost: nitro is burning.
+  update(dt, mesh, { sliding, dusty, speed, hurt, covered, trail, boost }, eye) {
     const { len, wid } = mesh.userData;
     mesh.updateMatrixWorld();
     mesh.localToWorld(rearLeft.set(-wid * 0.42, 0.04, -len * 0.31));
     mesh.localToWorld(rearRight.set(wid * 0.42, 0.04, -len * 0.31));
+    side.subVectors(rearRight, rearLeft).normalize();
+    // The tail-lamp glows are the second and fourth of a car's lamp sprites.
+    this.trails.forEach((streak, k) => streak.update(mesh.localToWorld(lamp.copy(mesh.userData.beams.children[1 + k * 2].position)), side, trail, boost ? TRAIL_BOOST : TRAIL_RED));
     const marking = sliding > 0.35 && !dusty;
     if (marking && this.last) {
-      side.subVectors(rearRight, rearLeft).normalize();
       this.skids.lay(this.last[0], rearLeft, side);
       this.skids.lay(this.last[1], rearRight, side);
     }
