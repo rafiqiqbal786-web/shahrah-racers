@@ -3,7 +3,7 @@ import { buildCar, disposeCar } from './car.js';
 
 const IDLE_SPIN = 0.3, RESUME_AFTER = 2.5;
 
-// Photo-studio surroundings baked into a reflection map: dark room, big overhead softbox, side light strips.
+// Photo-studio surroundings baked into a reflection map: dark room, pale wall band, big overhead softbox, side light strips.
 function studio(renderer) {
   const scene = new THREE.Scene(), light = (hex, w, h, x, y, z) => {
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide }));
@@ -12,6 +12,8 @@ function studio(renderer) {
     scene.add(panel);
   };
   scene.add(new THREE.Mesh(new THREE.BoxGeometry(60, 30, 60), new THREE.MeshBasicMaterial({ color: 0x23262d, side: THREE.BackSide })));
+  // A pale band round the walls at car height, so the body sides have something to reflect.
+  scene.add(new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 5, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x8a909c, side: THREE.BackSide })));
   light(0xffffff, 16, 7, 0, 12, 0);
   light(0xdfe8ff, 3, 16, -14, 4, 4);
   light(0xfff0dc, 3, 16, 14, 4, -4);

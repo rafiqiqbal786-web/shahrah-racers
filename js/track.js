@@ -10,6 +10,9 @@ const BARRIER_HEIGHT = 0.85, BARRIER_DEPTH = 0.4;
 const SHADOW_RANGE = 70;
 const NARROW_RAMP = 30;
 const STRIKE_EVERY = 9;
+// Bridges: samples over which the banks fall away under each end of the deck, and half the width of the water below.
+const BANK = 6, WATER_REACH = 190;
+const { clamp } = THREE.MathUtils;
 
 function roadTexture() {
   return canvasTexture(512, 1024, (g) => {
@@ -122,6 +125,7 @@ export class Track {
     this.halfWidth = def.width / 2;
     this.wall = this.halfWidth + 1.6;
     this.flash = 0;
+    this.dir = new THREE.Vector3();
     this.group = new THREE.Group();
     this.sky = new THREE.Group();
     this.group.add(this.sky);
@@ -158,6 +162,14 @@ export class Track {
     // Metres of road taken over by bazaar stalls on the inside edge, ramped in and out of each zone.
     this.narrow = new Float32Array(n);
     this.tunnel = (theme.tunnel ?? [0, 0]).map((f) => Math.round(f * n));
+    // Bridges: [{ from, to (samples), kind, floor (height of the ground under the deck) }]. gorge is how far the land
+    // has fallen away under each sample (0 = normal ground, 1 = the gorge floor).
+    this.gorge = new Float32Array(n);
+    this.bridges = (theme.bridges ?? []).map(([start, end, kind]) => {
+      const from = Math.round(start * n), to = Math.round(end * n), floor = Math.min(...this.pos.slice(from, to + 1).map((p) => p.y)) - theme.gorge;
+      for (let i = from; i <= to; i++) this.gorge[i] = Math.min(1, (i - from) / BANK, (to - i) / BANK);
+      return { from, to, kind, floor };
+    });
     for (const [from, to, metres] of theme.bazaars ?? []) {
       for (let i = Math.floor(from * n); i < to * n; i++) this.narrow[i] = metres * Math.min(1, (i - from * n) / NARROW_RAMP, (to * n - i) / NARROW_RAMP);
     }
@@ -168,25 +180,41 @@ export class Track {
     return side > 0 ? this.wall - this.narrow[i] : this.wall;
   }
 
-  // Road-relative position to world space. s is metres along the lap, lat is metres right of centre.
+  // Road sample at s metres along the lap.
+  index(s) {
+    return Math.floor((((s % this.length) + this.length) % this.length) / this.step) % this.count;
+  }
+
+  // Direction of the road f samples past sample i (f from -1 to 1), blended between samples so it turns smoothly.
+  heading(i, f, out) {
+    const n = this.count;
+    return out.lerpVectors(this.tan[i], this.tan[(i + (f < 0 ? n - 1 : 1)) % n], Math.abs(f)).normalize();
+  }
+
+  // Road-relative position to world space. s is metres along the lap, lat is metres right of centre. Leaves the
+  // road's direction at that spot in this.dir and returns the road sample.
   place(s, lat, out) {
-    const f = (((s % this.length) + this.length) % this.length) / this.step, i = Math.floor(f) % this.count;
-    out.lerpVectors(this.pos[i], this.pos[(i + 1) % this.count], f - Math.floor(f)).addScaledVector(this.right[i], lat);
+    const f = (((s % this.length) + this.length) % this.length) / this.step, i = Math.floor(f) % this.count, dir = this.heading(i, f - Math.floor(f), this.dir);
+    out.lerpVectors(this.pos[i], this.pos[(i + 1) % this.count], f - Math.floor(f));
+    out.x -= dir.z * lat / Math.hypot(dir.x, dir.z);
+    out.z += dir.x * lat / Math.hypot(dir.x, dir.z);
     return i;
   }
 
-  // Nearest road sample to a world point, searched around the last known sample.
+  // Nearest road sample to a world point, searched around the last known sample. out.f is how far past the sample
+  // the point is, in samples (-0.5 to 0.5).
   locate(x, z, hint, out) {
     let best = hint, bestDist = Infinity;
     for (let o = -12; o <= 12; o++) {
       const i = (hint + o + this.count) % this.count, p = this.pos[i], d = (p.x - x) ** 2 + (p.z - z) ** 2;
       if (d < bestDist) { bestDist = d; best = i; }
     }
-    const p = this.pos[best], t = this.tan[best], r = this.right[best], dx = x - p.x, dz = z - p.z;
-    const along = dx * t.x + dz * t.z;
+    const n = this.count, p = this.pos[best], t = this.tan[best], r = this.right[best], dx = x - p.x, dz = z - p.z;
+    const along = dx * t.x + dz * t.z, f = clamp(along / this.step, -1, 1);
     out.i = best;
+    out.f = f;
     out.lateral = dx * r.x + dz * r.z;
-    out.y = p.y + t.y * along;
+    out.y = p.y + (this.pos[(best + (f < 0 ? n - 1 : 1)) % n].y - p.y) * Math.abs(f);
     out.dist = best * this.step + along;
     return out;
   }
@@ -198,7 +226,15 @@ export class Track {
     const t = Math.max(0, off - 3) / (TERRAIN_REACH - 3), ease = t * t * (3 - 2 * t);
     const target = side > 0 ? this.floorY : p.y + theme.rise;
     const bumps = (noise(x * 0.02, z * 0.02) - 0.5) * theme.rough * Math.min(1, t * 4);
-    return { x, y: p.y + (target - p.y) * ease + bumps, z, ease };
+    const y = p.y + (target - p.y) * ease + bumps, g = this.gorge[i];
+    if (!g) return { x, y, z, ease };
+    const floor = this.bridges.find((bridge) => i >= bridge.from && i <= bridge.to).floor + noise(x * 0.05, z * 0.05) * 3;
+    return { x, y: y + (Math.min(y, floor) - y) * g * g * (3 - 2 * g), z, ease };
+  }
+
+  // Whether sample i is ordinary open roadside: not in a tunnel and not on a bridge.
+  open(i) {
+    return !this.covered(i) && !this.gorge[i];
   }
 
   buildAtmosphere() {
@@ -325,7 +361,7 @@ export class Track {
         const off = order[r], at = this.spot(i, side, off);
         data.pos.push(at.x, at.y, at.z);
         data.uv.push(at.x / 9, at.z / 9);
-        if (off <= 3) mix.copy(shoulder);
+        if (off <= 3 && !this.gorge[i]) mix.copy(shoulder);
         else if (theme.snowLine !== undefined && at.y - this.minY > theme.snowLine + noise(at.x * 0.03, at.z * 0.03) * 16) mix.copy(SNOW);
         else mix.lerpColors(ground, far, at.ease);
         mix.multiplyScalar(0.85 + noise(at.x * 0.06, at.z * 0.06) * 0.3);
@@ -347,7 +383,15 @@ export class Track {
     floor.setAttribute('position', new THREE.Float32BufferAttribute(fan, 3));
     floor.setIndex(index);
     floor.computeVertexNormals();
-    this.group.add(new THREE.Mesh(floor, new THREE.MeshStandardMaterial({ color: theme.inner, roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide })));
+    const water = new THREE.MeshStandardMaterial({ color: theme.inner, roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide });
+    this.group.add(new THREE.Mesh(floor, water));
+    // The river (or dry bed) that each bridge crosses.
+    for (const bridge of this.bridges) {
+      this.group.add(new THREE.Mesh(ribbon(bridge.to - bridge.from, 2, (i, r, raw, data) => {
+        const p = this.pos[i], right = this.right[i], lat = r ? WATER_REACH : -WATER_REACH;
+        data.pos.push(p.x + right.x * lat, bridge.floor + 2, p.z + right.z * lat);
+      }, bridge.from, this.count), water));
+    }
 
     const base = new THREE.Mesh(new THREE.CircleGeometry(7000, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: theme.base, roughness: 0.3, metalness: 0.3 }));
     base.position.y = this.minY + theme.baseY;
