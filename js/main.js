@@ -3,7 +3,8 @@ import { CARS, DRIVERS, EVENTS, ACHIEVEMENTS, PHOTO_FILTERS, QUICK_PRIZE, DAILY_
 import { save, persist, buildOf, loadGhost, storeGhost } from './save.js';
 import { Garage } from './garage.js';
 import { Race } from './race.js';
-import { initInput, readInput, requestTilt, controlsHint, driftHint } from './input.js';
+import { Post } from './post.js';
+import { initInput, readInput, requestTilt, lockLandscape, controlsHint, driftHint } from './input.js';
 import { startAudio, setVolume, setMusic, driveAudio, silence } from './audio.js';
 import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime } from './ui.js';
 
@@ -16,6 +17,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('stag
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const post = new Post(renderer);
 const garage = new Garage(renderer, () => !race);
 const canvas = renderer.domElement;
 // photo: the photo-mode camera ({ yaw, pitch, zoom, look }) while it is open. ghost: the stored best lap a time trial started with.
@@ -23,6 +25,7 @@ let race = null, config = null, paused = false, reported = false, photo = null, 
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  post.resize(save.quality !== 'low');
   garage.frame(innerWidth, innerHeight);
   for (const camera of [garage.camera, race?.camera]) {
     if (!camera) continue;
@@ -82,7 +85,7 @@ function nextLook() {
 // Saves the current view, with the chosen look and the game's name in the corner, as a picture file.
 function snap() {
   const picture = document.createElement('canvas'), g = picture.getContext('2d'), link = document.createElement('a');
-  renderer.render(race.scene, race.camera);
+  post.render(race.scene, race.camera);
   picture.width = canvas.width;
   picture.height = canvas.height;
   g.filter = PHOTO_FILTERS[photo.look][1];
@@ -106,10 +109,10 @@ function snap() {
 function report() {
   reported = true;
   silence();
-  const outcome = race.result(), { tally, style, bestLap: best } = race.player, career = config.event !== undefined, daily = config.daily !== undefined, stats = save.stats;
+  const outcome = race.result(), { tally, score, combo, bestLap: best } = race.player, career = config.event !== undefined, daily = config.daily !== undefined, stats = save.stats;
   const earned = new Set(ACHIEVEMENTS.filter((a) => a.test(stats))), levelBefore = levelOf(save.xp), scored = !['trial', 'free'].includes(config.mode);
-  const prize = scored ? (career ? eventPrize(config.event, outcome.stars) : QUICK_PRIZE * outcome.stars) * (daily ? DAILY_BONUS : 1) + Math.round(style / 10) : 0;
-  const xp = scored ? 100 + outcome.stars * 150 + Math.round(style / 20) : 20;
+  const prize = scored ? (career ? eventPrize(config.event, outcome.stars) : QUICK_PRIZE * outcome.stars) * (daily ? DAILY_BONUS : 1) + Math.round(score / 40) : 0;
+  const xp = scored ? 100 + outcome.stars * 150 + Math.round(score / 80) : 20;
   if (career) save.stars[config.event] = Math.max(save.stars[config.event] ?? 0, outcome.stars);
   if (daily) {
     if (save.daily.date !== config.daily) save.daily = { date: config.daily, stars: 0 };
@@ -127,6 +130,8 @@ function report() {
   stats.dragWins += config.mode === 'drag' && outcome.place === 1 ? 1 : 0;
   stats.weather += config.weather === 'clear' ? 0 : 1;
   stats.topSpeed = Math.max(stats.topSpeed, tally.topSpeed);
+  stats.bestScore = Math.max(stats.bestScore, Math.round(score));
+  stats.bestCombo = Math.max(stats.bestCombo, combo.best);
   stats.distance += tally.distance / 1000;
   stats.stars = Object.values(save.stars).reduce((sum, count) => sum + count, 0);
   for (const name of ['nearMisses', 'drift', 'takedowns', 'perfectStarts', 'draft']) stats[name] += tally[name];
@@ -135,7 +140,7 @@ function report() {
   showResults({
     title: outcome.title, starCount: scored ? outcome.stars : null,
     rows: order.length > 1 ? order.map((r, k) => ({ place: k + 1, name: r.name, car: r.car, time: r.outAt !== undefined ? 'Out' : r.finish !== null ? formatTime(r.finish) : config.mode === 'elimination' ? 'Winner' : 'Racing', me: r.isPlayer })) : [],
-    lines: [prize ? `+${prize.toLocaleString()} credits` : '', `+${xp} XP`, levelOf(save.xp) > levelBefore ? `Driver level ${levelOf(save.xp)}` : '', style ? `Style ${Math.round(style).toLocaleString()}` : '',
+    lines: [prize ? `+${prize.toLocaleString()} credits` : '', `+${xp} XP`, levelOf(save.xp) > levelBefore ? `Driver level ${levelOf(save.xp)}` : '', score ? `Score ${Math.round(score).toLocaleString()}` : '', combo.best > 1 ? `Best combo x${combo.best}` : '',
       tally.nearMisses ? `${tally.nearMisses} near misses` : '', tally.takedowns ? `${tally.takedowns} takedowns` : '', `Top speed ${Math.round(tally.topSpeed)} km/h`,
       best ? `Best lap ${formatTime(best)}` : '', Number.isFinite(record) ? `Map record ${formatTime(record)}` : '', ...awards].filter(Boolean),
     canNext: career && outcome.stars > 0 && config.event + 1 < EVENTS.length,
@@ -166,7 +171,7 @@ function frame(now) {
       }
     }
     if (photo) race.framePhoto(photo);
-    renderer.render(race.scene, race.camera);
+    post.render(race.scene, race.camera, paused ? 0 : race.rush, race.player.boost && !paused ? 1 : 0);
     const rear = !paused && !reported ? race.rear : null;
     document.getElementById('mirrorFrame').hidden = !rear;
     if (rear) {
@@ -181,7 +186,7 @@ function frame(now) {
     }
   } else {
     garage.update(dt);
-    renderer.render(garage.scene, garage.camera);
+    post.render(garage.scene, garage.camera);
   }
   requestAnimationFrame(frame);
 }
@@ -200,7 +205,7 @@ initUI({
   photoZoom: (zoom) => { photo.zoom = zoom; },
   snap,
   settings: applySettings,
-  click: () => { startAudio(save.volume); requestTilt(); },
+  click: () => { startAudio(save.volume); requestTilt(); lockLandscape(); },
 });
 const saved = byId(CARS, save.car);
 garage.show(saved, buildOf(saved));

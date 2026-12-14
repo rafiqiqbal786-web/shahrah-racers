@@ -9,6 +9,9 @@ const SKIN = [0xb98a62, 0xa5754f, 0xc99a72, 0x8f6443];
 const HEADWEAR = [0x161413, 0x161413, 0x2a201a, 0xf0ece2, 0x7a1f3a, 0x1f5f4a, 0xc9a227];
 const TREE_SIZE = { pine: [7, 15], palm: [8, 11], leaf: [10, 11] };
 const SHARP_BEND = 0.0075;
+// Crown lights of the skyline towers and the glow of lit bridge steel: colours brighter than white, so they bloom.
+const CROWNS = [[0.3, 1.8, 2.6], [2.6, 0.5, 1.6], [2.6, 1.5, 0.4], [1.8, 1.9, 2.2]];
+const BRIDGE_GLOW = { stay: 0x7fd8ff, arch: 0xfff1d8, cable: 0xbfd8ff };
 // Hoardings for made-up brands: [name, slogan, colour].
 const ADS = [
   ['TOOFAN TYRES', 'Grip the storm', '#b3141f'], ['CHAI SHAI', 'Kadak, every time', '#0b6b4b'], ['SITARA MOBILE', 'Signal on every peak', '#1a3fa8'],
@@ -175,9 +178,10 @@ function clockTexture() {
 // office (ribbon windows), glass (curtain wall), shops (shutters under signboards), house (door and windows).
 // The lit version is black except for the windows that glow at night.
 const FACADES = {
-  flats: { size: [128, 256], floors: 12, bays: 5 },
-  office: { size: [128, 256], floors: 14, bays: 4 },
-  glass: { size: [128, 256], floors: 22, bays: 8 },
+  flats: { size: [256, 512], floors: 12, bays: 5 },
+  office: { size: [256, 512], floors: 14, bays: 4 },
+  glass: { size: [256, 512], floors: 22, bays: 8 },
+  tower: { size: [128, 512], floors: 46, bays: 9 },
   shops: { size: [256, 128], floors: 2, bays: 4 },
   house: { size: [128, 64], floors: 1, bays: 3 },
 };
@@ -185,31 +189,35 @@ const SHOP_SIGNS = [['GENERAL STORE', '#c8102e'], ['MOBILE ZONE', '#1456c8'], ['
 const WINDOW_GLOW = ['#ffd58a', '#ffe9c4', '#cfe4ff', '#ffc46b'];
 
 function facadeTexture(kind, lit) {
-  const { size: [width, height], floors, bays } = FACADES[kind], rng = seeded(kind.length * 31 + floors);
+  const { size: [width, height], floors, bays } = FACADES[kind], rng = seeded(kind.length * 31 + floors), glazed = kind === 'glass' || kind === 'tower';
   return canvasTexture(width, height, (g) => {
-    g.fillStyle = lit ? '#000' : kind === 'glass' ? '#5b7890' : '#e6e2d8';
+    g.fillStyle = lit ? '#000' : glazed ? '#5b7890' : '#e6e2d8';
     g.fillRect(0, 0, width, height);
     const fh = height / floors, bw = width / bays;
     for (let floor = 0; floor < floors; floor++) for (let bay = 0; bay < bays; bay++) {
-      const x = bay * bw, y = floor * fh, on = rng() < (kind === 'glass' ? 0.3 : 0.5), ground = floor === floors - 1;
+      const x = bay * bw, y = floor * fh, on = rng() < (kind === 'glass' ? 0.3 : 0.5) && (kind !== 'tower' || Math.floor(rng() * 5 + floor / 3) % 4 > 0), ground = floor === floors - 1;
+      // A window: glass by day; in the lit picture a lamp-lit room of its own brightness, split by a mullion.
       const pane = (px, py, pw, ph, day) => {
         if (lit && !on) return;
+        g.globalAlpha = lit ? 0.3 + rng() * 0.7 : 1;
         g.fillStyle = lit ? WINDOW_GLOW[Math.floor(rng() * WINDOW_GLOW.length)] : day;
         g.fillRect(x + px * bw, y + py * fh, pw * bw, ph * fh);
+        g.globalAlpha = 1;
+        g.fillStyle = lit ? '#000' : 'rgba(20,24,30,0.5)';
+        if (pw > 0.5) g.fillRect(x + (px + pw / 2) * bw - 1, y + py * fh, 2, ph * fh);
       };
-      if (kind === 'glass') pane(0.06, 0.08, 0.88, 0.84, `hsl(${205 + rng() * 14},${28 + rng() * 14}%,${30 + rng() * 22}%)`);
+      if (glazed) pane(0.06, 0.08, 0.88, 0.84, `hsl(${205 + rng() * 14},${28 + rng() * 14}%,${30 + rng() * 22}%)`);
       else if (kind === 'office') pane(0, 0.22, 1, 0.5, '#27384a');
       else if (kind === 'shops' && ground) {
         pane(0.06, 0.38, 0.88, 0.62, rng() < 0.4 ? '#7d8288' : '#2a2f36');
-        if (!lit) {
-          const [text, color] = SHOP_SIGNS[bay % SHOP_SIGNS.length];
-          g.fillStyle = color;
-          g.fillRect(x + 2, y + 2, bw - 4, fh * 0.32);
-          g.fillStyle = '#fff';
-          g.font = 'bold 11px sans-serif';
-          g.textAlign = 'center';
-          g.fillText(text, x + bw / 2, y + fh * 0.24, bw - 8);
-        }
+        // The signboard is in both pictures, so after dark it is a lit sign.
+        const [text, color] = SHOP_SIGNS[bay % SHOP_SIGNS.length];
+        g.fillStyle = color;
+        g.fillRect(x + 2, y + 2, bw - 4, fh * 0.32);
+        g.fillStyle = '#fff';
+        g.font = 'bold 11px sans-serif';
+        g.textAlign = 'center';
+        g.fillText(text, x + bw / 2, y + fh * 0.24, bw - 8);
       } else if (kind === 'house' && bay === 1) {
         if (!lit) { g.fillStyle = '#5a4230'; g.fillRect(x + bw * 0.3, y + fh * 0.4, bw * 0.4, fh * 0.6); }
       } else {
@@ -238,7 +246,7 @@ function facadeTexture(kind, lit) {
 // Wall material for one kind of building; windows glow once the lamps are on.
 function facade(kind, lit, extra = {}) {
   const material = new THREE.MeshStandardMaterial({ map: facadeTexture(kind, false), roughness: 0.9, ...extra });
-  if (lit) Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: facadeTexture(kind, true), emissiveIntensity: 1.6 });
+  if (lit) Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: facadeTexture(kind, true), emissiveIntensity: 1.3 });
   return material;
 }
 
@@ -315,7 +323,7 @@ function city(track, rng) {
   for (const style of styles) {
     const towers = [];
     for (let k = 0; k < theme.buildings * style.share; k++) {
-      const i = Math.floor(rng() * n), at = track.spot(i, 1, 30 + rng() * 140), t = track.tan[i];
+      const i = Math.floor(rng() * n), at = track.spot(i, theme.sides[k % theme.sides.length], 30 + rng() * 140), t = track.tan[i];
       if (sites.some((s) => lapGap(i, s, n) < 24) || track.gorge[i]) continue;
       const w = style.w[0] + rng() * (style.w[1] - style.w[0]), h = style.h[0] + rng() ** 2 * (style.h[1] - style.h[0]), turn = Math.atan2(t.x, t.z) + (rng() - 0.5) * 0.3;
       const tint = style.kind === 'glass' ? new THREE.Color().setHSL(0.55 + rng() * 0.08, 0.25, 0.7 + rng() * 0.3) : new THREE.Color().setHSL(0.06 + rng() * 0.08, 0.1 + rng() * 0.2, 0.55 + rng() * 0.4);
@@ -327,12 +335,36 @@ function city(track, rng) {
   track.group.add(instances(new THREE.CylinderGeometry(1, 1, 1.8, 10).translate(0, 0.9, 0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), tanks, false));
 
   const shops = [];
-  for (let i = 0; i < n; i += 3) {
+  for (const side of theme.sides) for (let i = 0; i < n; i += 3) {
     if (track.narrow[i] || track.narrow[(i + 8) % n] || track.narrow[(i + n - 8) % n] || sites.some((s) => lapGap(i, s, n) < 8) || track.gorge[i] || rng() < 0.25) continue;
-    const at = track.spot(i, 1, 13 + rng() * 2), t = track.tan[i];
+    const at = track.spot(i, side, 13 + rng() * 2), t = track.tan[i];
     shops.push({ ...at, y: at.y - 0.5, w: 11.6, h: 6.5 + rng() * 1.5, d: 8, turn: Math.atan2(t.x, t.z) + Math.PI / 2, tint: new THREE.Color().setHSL(0.08 + rng() * 0.1, 0.12, 0.7 + rng() * 0.3) });
   }
   track.group.add(instances(blockGeometry(), wrap(facade('shops', lit)), shops));
+}
+
+// Skyline: distant skyscrapers with lit windows. After dark each has a band of coloured light round its crown and
+// some carry a mast with a red beacon.
+function skyline(track, rng) {
+  const { theme } = track.def, n = track.count, lit = track.time.lit, base = Math.min(track.floorY, track.minY + theme.baseY) - 2;
+  const roof = new THREE.MeshStandardMaterial({ color: 0x3c4048, roughness: 0.8 }), glass = facade('tower', lit, { roughness: 0.18, metalness: 0.7 });
+  const towers = [], crowns = [], masts = [], beacons = [];
+  for (let k = 0; k < theme.towers; k++) {
+    const i = Math.floor(rng() * n), side = theme.sides[k % theme.sides.length], off = track.halfWidth + 150 + rng() * (side > 0 ? 220 : 380);
+    const p = track.pos[i], r = track.right[i], t = track.tan[i], x = p.x + r.x * side * off, z = p.z + r.z * side * off;
+    const w = 22 + rng() * 22, d = w * (0.7 + rng() * 0.5), h = 80 + rng() ** 1.7 * 200, turn = Math.atan2(t.x, t.z) + (rng() - 0.5) * 0.6, top = base + h;
+    towers.push({ x, y: base, z, w, h, d, turn, tint: new THREE.Color().setHSL(0.55 + rng() * 0.1, 0.2 + rng() * 0.2, 0.55 + rng() * 0.4) });
+    crowns.push({ x, y: top, z, w: w + 0.6, h: 1.6, d: d + 0.6, turn, tint: new THREE.Color(...CROWNS[k % CROWNS.length]) });
+    if (k % 3) continue;
+    masts.push({ x, y: top, z, w: 0.9, h: 26, d: 0.9 });
+    beacons.push(x, top + 27, z);
+  }
+  track.group.add(instances(blockGeometry(), [glass, glass, roof, roof, glass, glass], towers, false), instances(blockGeometry(), roof, masts, false));
+  if (!lit) return;
+  track.group.add(instances(blockGeometry(), new THREE.MeshBasicMaterial(), crowns, false));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(beacons, 3));
+  track.group.add(new THREE.Points(geo, new THREE.PointsMaterial({ map: glowTexture(), color: 0xff2a1a, size: 22, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
 }
 
 // Hill villages: clusters of small houses with tin roofs (or flat mud roofs in the Khyber).
@@ -591,6 +623,22 @@ const SPANS = {
     }
     return 0x2f3238;
   },
+
+  // Cable-stayed bridge: an H-shaped concrete pylon at a third and two thirds of the deck, each with fans of straight stays.
+  stay(track, { from, to, floor }, rail, beams, lights) {
+    const count = to - from, reach = Math.round(count * 0.27), peak = 46, edge = track.halfWidth + BARRIER_GAP + 1.4;
+    const concrete = new THREE.MeshStandardMaterial({ color: 0xc4c1b8, map: track.detail, roughness: 0.9 });
+    for (const share of [0.3, 0.7]) {
+      const k = from + Math.round(count * share), tower = across(track, k % track.count), base = floor - track.pos[k % track.count].y;
+      for (const side of [-1, 1]) {
+        piece(tower, new THREE.BoxGeometry(2.4, peak + 1.5 - base, 3.6), concrete, side * edge, (peak + 1.5 + base) / 2, 0);
+        for (let j = 2; j <= reach; j += 2) for (const way of [-1, 1]) beams.push([rail(k, side, peak - 1 - (1 - j / reach) * peak * 0.4), rail(k + way * j, side, 1), 0.16]);
+        lights.push(rail(k, side, peak + 2));
+      }
+      for (const y of [peak - 2, peak * 0.58, -3]) piece(tower, new THREE.BoxGeometry(2 * edge, 2.2, 2.8), concrete, 0, y, 0);
+    }
+    return 0xe8ecf0;
+  },
 };
 
 // Bridges over the rivers: a concrete box girder under the road on piers, with the span's steelwork above it.
@@ -608,12 +656,14 @@ function bridges(track) {
       data.uv.push((raw * track.step) / 3, r);
     }, from, n), concrete);
     girder.castShadow = girder.receiveShadow = true;
-    for (let i = from + 5; i <= to - 5; i += kind === 'cable' ? 400 : 7) {
+    for (let i = from + 5; i <= to - 5; i += kind === 'cable' || kind === 'stay' ? 400 : 7) {
       const p = track.pos[i], t = track.tan[i];
       piers.push({ x: p.x, y: floor - 2, z: p.z, w: track.halfWidth * 1.1, h: p.y - floor, d: 2.6, turn: Math.atan2(t.x, t.z) });
     }
     const paint = SPANS[kind](track, bridge, rail, beams, lights);
-    track.group.add(girder, struts(beams, new THREE.MeshStandardMaterial({ color: paint, roughness: 0.55, metalness: 0.5 })));
+    const steel = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.55, metalness: 0.5 });
+    if (track.time.lit && track.def.theme.neon) Object.assign(steel, { emissive: new THREE.Color(BRIDGE_GLOW[kind]), emissiveIntensity: 1.3 });
+    track.group.add(girder, struts(beams, steel));
     if (piers.length) track.group.add(instances(blockGeometry(), concrete, piers));
     if (track.time.lit) {
       const geo = new THREE.BufferGeometry().setFromPoints(lights);
@@ -659,6 +709,23 @@ function footbridge(track, f, k) {
 
 // One-off monuments. Each is built from a few lit primitives beside (or across) the road.
 const LANDMARKS = {
+  // Fairground big wheel on an A-frame, with cabins round the rim; after dark the rim and spokes are lines of light.
+  wheel(track, f, side) {
+    const g = site(track, f, side, 64), lit = track.time.lit, radius = 30, hub = new THREE.Vector3(0, radius + 5, 0), spokes = [], legs = [], cabins = [];
+    const paint = (hex, glow) => (lit ? new THREE.MeshBasicMaterial({ color: new THREE.Color(...glow) }) : new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5, metalness: 0.4 }));
+    const rim = paint(0xe8e4da, [2.6, 0.5, 1.7]);
+    for (const z of [-1.3, 1.3]) {
+      piece(g, new THREE.TorusGeometry(radius, 0.35, 6, 72), rim, 0, hub.y, z);
+      for (const x of [-13, 13]) legs.push([new THREE.Vector3(x, -3, z * 3), new THREE.Vector3(0, hub.y, z), 0.9]);
+    }
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2, x = Math.cos(a) * radius, y = hub.y + Math.sin(a) * radius;
+      spokes.push([hub, new THREE.Vector3(x, y, 0), 0.22]);
+      cabins.push({ x, y: y - 3.2, z: 0, w: 2.4, h: 2.6, d: 2.2, tint: new THREE.Color().setHSL(k / 18, 0.7, 0.5) });
+    }
+    g.add(struts(spokes, paint(0xcfd3da, [0.3, 1.5, 2.2])), struts(legs, new THREE.MeshStandardMaterial({ color: 0xd8dadd, roughness: 0.5, metalness: 0.4 })), instances(blockGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.5 }), cabins));
+  },
+
   // White marble mausoleum: stepped podium, tapered hall with a pointed arch on every side, and a dome.
   mausoleum(track, f) {
     const g = site(track, f, 1, 78), lit = track.time.lit;
@@ -741,6 +808,7 @@ export function buildScenery(track) {
     track.group.add(instances(roughen(new THREE.IcosahedronGeometry(1, 2), 0.5, 3), stone, rocks));
   }
   if (theme.buildings) city(track, rng);
+  if (theme.towers) skyline(track, rng);
   if (theme.houses) houses(track, rng);
   if (theme.lamps) lamps(track);
   if (theme.peaks) peaks(track, rng);
@@ -750,5 +818,5 @@ export function buildScenery(track) {
   for (const f of theme.flyovers ?? []) flyover(track, f);
   (theme.footbridges ?? []).forEach((f, k) => footbridge(track, f, k));
   signs(track, rng);
-  for (const [kind, f] of theme.landmarks ?? []) LANDMARKS[kind](track, f);
+  for (const [kind, f, side] of theme.landmarks ?? []) LANDMARKS[kind](track, f, side);
 }

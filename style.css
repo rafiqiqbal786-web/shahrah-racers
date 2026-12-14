@@ -84,7 +84,9 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 6px rgba(0, 0, 0, .7); font-variant-numeric: tabular-nums; }
 #hud button { pointer-events: auto; }
 .hud-tl { position: absolute; top: 14px; left: 18px; }
-#hudPos { font-size: 58px; line-height: .9; font-weight: 600; color: var(--mango); }
+.hud-tl small, #hudCombo small { display: block; color: var(--mute); font-size: 15px; line-height: 1; letter-spacing: .2em; }
+#hudScore { font-size: 54px; line-height: .9; font-weight: 600; font-style: italic; }
+#hudPos { font-size: 44px; line-height: .9; font-weight: 600; color: var(--mango); margin-top: 6px; }
 #hudLap { font-size: 24px; }
 .hud-tc { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; }
 #hudTime { font-size: 36px; line-height: 1; }
@@ -95,19 +97,30 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 #hudMsg.note { top: 20%; font-size: clamp(28px, 5vw, 54px); }
 .hud-bl { position: absolute; left: 18px; bottom: 22px; width: 180px; font-size: 15px; display: grid; gap: 1px; }
 .hud-bl .bar { margin-bottom: 4px; }
-.hud-bl .bar i { background: #37c8ff; }
 .hud-bl .health i { background: var(--green); }
 .hud-bl .busted i { background: var(--red); }
-#hudStyle { color: var(--mango); font-size: 20px; }
+#hudPlace { font-size: 30px; line-height: 1; padding-left: 10px; border-left: 4px solid var(--mango); margin-bottom: 6px; }
 #hudTower { list-style: none; padding: 0; margin-top: 6px; font-size: 16px; width: 170px; }
 #hudTower li { display: flex; justify-content: space-between; padding: 0 6px; background: rgba(10, 11, 14, .45); margin-bottom: 1px; }
 #hudTower li.me { background: var(--mango); color: #14120a; text-shadow: none; }
 #hudGoal { font-size: 22px; color: var(--mango); }
-.hud-br { position: absolute; right: 16px; bottom: 10px; width: 220px; height: 220px; text-align: center; }
-#hudDial { position: absolute; inset: 0; }
-#hudSpeed { position: relative; margin-top: 62px; font-size: 76px; line-height: .8; font-weight: 600; }
-.hud-br small { position: relative; display: block; color: var(--mute); font-size: 16px; }
-#hudGear { position: relative; font-size: 40px; line-height: 1; color: var(--mango); }
+#hudCombo { margin: 6px auto 0; width: 110px; }
+#hudComboX { display: block; font-size: 60px; line-height: .85; font-style: italic; color: #37c8ff; text-shadow: 0 0 18px rgba(55, 200, 255, .8), 0 2px 6px rgba(0, 0, 0, .7); }
+#hudCombo .bar { height: 5px; margin-top: 3px; }
+#hudCombo .bar i { background: #37c8ff; }
+#hudPops { position: absolute; top: 36%; left: 0; right: 0; height: 0; text-align: center; font-size: clamp(20px, 3.4vw, 34px); }
+#hudPops p { position: absolute; left: 0; right: 0; animation: pop 1.5s ease-out forwards; }
+#hudPops p:nth-child(2) { top: 1.1em; }
+#hudPops p:nth-child(3) { top: 2.2em; }
+#hudPops p:nth-child(n+4) { display: none; }
+#hudPops b { color: var(--mango); font-size: 1.35em; font-style: italic; }
+@keyframes pop { 0% { opacity: 0; transform: scale(1.5); } 12% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-34px); } }
+.hud-br { position: absolute; right: 14px; bottom: 8px; width: 270px; height: 270px; text-align: center; }
+#hudDial { position: absolute; inset: 0; width: 100%; height: 100%; }
+#hudSpeed { position: relative; margin-top: 98px; font-size: 92px; line-height: .78; font-weight: 600; font-style: italic; }
+.hud-br small { position: relative; display: block; color: var(--mute); font-size: 15px; letter-spacing: .2em; }
+.gear { position: relative; display: inline-flex; align-items: center; gap: 8px; margin-top: 2px; padding: 2px 10px 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(10, 11, 14, .5); }
+#hudGear { font-size: 30px; line-height: 1; color: var(--mango); }
 #hud::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s;
   background: radial-gradient(ellipse at center, transparent 45%, rgba(55, 200, 255, .28) 100%), repeating-conic-gradient(from 0deg at 50% 55%, transparent 0 4deg, rgba(255, 255, 255, .03) 4deg 5deg); }
 #hud.boost::after { opacity: 1; }
@@ -120,9 +133,9 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 #handPad { left: 270px; bottom: 16px; color: var(--mango); }
 #hud.bend #handPad { border-color: var(--mango); animation: prompt .5s infinite alternate; }
 @keyframes prompt { to { background: rgba(242, 183, 5, .45); transform: scale(1.15); } }
-#gasPad { right: 300px; bottom: 16px; color: var(--green); }
+#gasPad { right: 354px; bottom: 16px; color: var(--green); }
 #hornPad { left: 240px; bottom: 76px; }
-#nitroPad { right: 242px; bottom: 16px; color: #37c8ff; }
+#nitroPad { right: 296px; bottom: 16px; color: #37c8ff; }
 @media (pointer: coarse) { #steerZone, .pedal { display: block; } #gasPad { display: none; } .manual-gas #gasPad, .drag #gasPad { display: block; } }
 
 #resTable { border-collapse: collapse; min-width: min(460px, 100%); font-size: 19px; }
@@ -159,8 +172,13 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
   .hud-br { transform: scale(.62); transform-origin: bottom right; }
   .hud-bl { width: 150px; bottom: 10px; font-size: 12px; }
   #hudTower { font-size: 12px; width: 130px; }
-  #hudPos { font-size: 38px; }
+  #hudPos { font-size: 30px; }
+  #hudScore { font-size: 36px; }
+  #hudComboX { font-size: 40px; }
+  #hudPlace { font-size: 20px; }
   #minimap { width: 100px; height: 100px; }
+  #nitroPad { right: 190px; }
+  #gasPad { right: 248px; }
   #pauseBtn { top: 120px; }
 }
 
@@ -171,3 +189,10 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 .toolbar .live { color: var(--red); font: 600 26px Teko, sans-serif; letter-spacing: 2px; }
 .plate { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .plate input { width: 9em; padding: 4px 8px; background: #f1efe6; color: #16171a; border: 2px solid #16171a; font: 700 16px Rajdhani, sans-serif; text-align: center; text-transform: uppercase; }
+
+/* Phones held upright: a notice asking to turn the phone, shown over everything. */
+#turn { display: none; position: fixed; inset: 0; z-index: 10; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px; text-align: center; background: var(--bg); pointer-events: none; }
+#turn b { font-size: 90px; line-height: 1; color: var(--mango); }
+#turn p { font: 600 34px Teko, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+#turn small { color: var(--mute); }
+@media (pointer: coarse) and (orientation: portrait) { #turn { display: flex; } }

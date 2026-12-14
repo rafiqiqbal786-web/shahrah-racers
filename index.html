@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Shahrah Racers</title>
-<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
+<meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Shahrah-e-Faisal, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges, a six-lane city highway with score-attack traffic runs, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -117,21 +117,28 @@
 
 <section id="hud" hidden>
   <div id="steerZone"></div>
-  <div class="hud-tl"><div id="hudPos"></div><div id="hudLap"></div><ol id="hudTower"></ol></div>
-  <div class="hud-tc"><div id="hudTime"></div><div id="hudBest"></div><div id="hudGoal"></div></div>
+  <div class="hud-tl">
+    <small>SCORE</small><div id="hudScore"></div>
+    <div id="hudPos"></div><div id="hudLap"></div><ol id="hudTower"></ol>
+  </div>
+  <div class="hud-tc">
+    <div id="hudTime"></div><div id="hudBest"></div><div id="hudGoal"></div>
+    <div id="hudCombo" hidden><b id="hudComboX"></b><small>COMBO</small><div class="bar"><i id="hudComboLeft"></i></div></div>
+  </div>
   <canvas id="minimap" width="160" height="160"></canvas>
   <div id="mirrorFrame" hidden></div>
   <div id="hudMsg"></div>
+  <div id="hudPops"></div>
   <div id="hudHint"></div>
   <div class="hud-bl">
-    <span id="hudStyle"></span>
+    <div id="hudPlace"></div>
     <span>DAMAGE</span><div class="bar health"><i id="hudHealth"></i></div>
     <span id="hudBustedLabel">BUSTED</span><div class="bar busted" id="hudBustedBar"><i id="hudBusted"></i></div>
-    <span>NITRO</span><div class="bar"><i id="hudNitro"></i></div>
   </div>
   <div class="hud-br">
-    <canvas id="hudDial" width="220" height="220"></canvas>
-    <div id="hudSpeed"></div><small id="hudUnit"></small><div id="hudGear"></div>
+    <canvas id="hudDial" width="600" height="600"></canvas>
+    <div id="hudSpeed"></div><small id="hudUnit"></small>
+    <div class="gear"><small>GEAR</small><b id="hudGear"></b></div>
   </div>
   <button id="pauseBtn" aria-label="Pause">II</button>
   <button class="pedal" id="brakePad" data-act="brake">BRAKE</button>
@@ -177,6 +184,8 @@
 <section id="replay" class="screen clear" hidden>
   <div class="toolbar"><span class="live">REPLAY</span><button class="btn" id="replayBack">Back to results</button></div>
 </section>
+
+<div id="turn"><b>↻</b><p>Turn your phone sideways</p><small>The game plays in landscape. Tap any button and it will stay that way.</small></div>
 
 <script type="module" src="js/main.js"></script>
 </body>
