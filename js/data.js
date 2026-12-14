@@ -374,6 +374,8 @@ export const ACHIEVEMENTS = [
 // Photo mode looks: [name, CSS filter].
 export const PHOTO_FILTERS = [['Natural', 'none'], ['Warm', 'sepia(0.35) saturate(1.3)'], ['Vivid', 'saturate(1.6) contrast(1.1)'], ['Cool', 'hue-rotate(-12deg) saturate(1.1) brightness(1.05)'], ['Noir', 'grayscale(1) contrast(1.2)']];
 
+// Shown on the title screen; raise it with every release (and the ?v= on the style sheet link in index.html).
+export const VERSION = '0.7.1';
 export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper'];
 export const POLICE_CAR = 'bavarm';
 

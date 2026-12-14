@@ -4,6 +4,7 @@ import { save, persist, buildOf, loadGhost, storeGhost } from './save.js';
 import { Garage } from './garage.js';
 import { Race } from './race.js';
 import { Post } from './post.js';
+import { viewSize, dragOf, fitPage } from './screen.js';
 import { initInput, readInput, requestTilt, lockLandscape, controlsHint, driftHint } from './input.js';
 import { startAudio, setVolume, setMusic, driveAudio, silence } from './audio.js';
 import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime } from './ui.js';
@@ -11,6 +12,8 @@ import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime
 const QUALITY = { low: 0.6, medium: 1, high: Math.min(devicePixelRatio, 2) };
 const SHADOW_SIZE = { low: 1024, medium: 2048, high: 4096 };
 const RESULTS_DELAY = 2.5;
+// Phones that cannot hold SMOOTH_FPS over PROBE seconds of racing are stepped down one graphics level.
+const SMOOTH_FPS = 40, PROBE = 4, STEP_DOWN = { high: 'medium', medium: 'low' };
 const MIRROR = { top: 112, left: 0.35, width: 0.3, aspect: 3.2 };
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('stage'), antialias: true, powerPreference: 'high-performance' });
@@ -21,15 +24,17 @@ const post = new Post(renderer);
 const garage = new Garage(renderer, () => !race);
 const canvas = renderer.domElement;
 // photo: the photo-mode camera ({ yaw, pitch, zoom, look }) while it is open. ghost: the stored best lap a time trial started with.
-let race = null, config = null, paused = false, reported = false, photo = null, ghost = null, last = performance.now();
+let race = null, config = null, paused = false, reported = false, photo = null, ghost = null, last = performance.now(), probe = { frames: 0, time: 0 };
 
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
+  fitPage();
+  const { width, height } = viewSize();
+  renderer.setSize(width, height, false);
   post.resize(save.quality !== 'low');
-  garage.frame(innerWidth, innerHeight);
+  garage.frame(width, height);
   for (const camera of [garage.camera, race?.camera]) {
     if (!camera) continue;
-    camera.aspect = innerWidth / innerHeight;
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }
 }
@@ -39,6 +44,22 @@ function applySettings() {
   resize();
   setVolume(save.volume);
   setMusic(save.music);
+}
+
+// A slow frame rate feels like slow steering, so a struggling phone trades picture quality for speed by itself.
+function watchSpeed(seconds) {
+  // A long gap is the page coming back from the background, not a slow phone.
+  if (seconds > 0.5) probe = { frames: 0, time: 0 };
+  probe.frames++;
+  probe.time += seconds;
+  if (probe.time < PROBE) return;
+  if (probe.frames / probe.time < SMOOTH_FPS && STEP_DOWN[save.quality] && matchMedia('(pointer: coarse)').matches) {
+    save.quality = STEP_DOWN[save.quality];
+    persist();
+    document.getElementById('quality').value = save.quality;
+    applySettings();
+  }
+  probe = { frames: 0, time: 0 };
 }
 
 function endRace() {
@@ -159,6 +180,7 @@ function dots() {
 
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
+  if (race && !paused && !reported) watchSpeed((now - last) / 1000);
   last = now;
   if (race) {
     if (!paused) {
@@ -176,13 +198,13 @@ function frame(now) {
     document.getElementById('mirrorFrame').hidden = !rear;
     if (rear) {
       // The mirror is a second, small picture from a camera looking back, drawn in a window near the top of the screen.
-      const width = Math.round(innerWidth * MIRROR.width), height = Math.round(width / MIRROR.aspect), x = Math.round(innerWidth * MIRROR.left), y = innerHeight - MIRROR.top - height;
+      const view = viewSize(), width = Math.round(view.width * MIRROR.width), height = Math.round(width / MIRROR.aspect), x = Math.round(view.width * MIRROR.left), y = view.height - MIRROR.top - height;
       renderer.setScissorTest(true);
       renderer.setScissor(x, y, width, height);
       renderer.setViewport(x, y, width, height);
       renderer.render(race.scene, rear);
       renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, innerWidth, innerHeight);
+      renderer.setViewport(0, 0, view.width, view.height);
     }
   } else {
     garage.update(dt);
@@ -211,8 +233,9 @@ const saved = byId(CARS, save.car);
 garage.show(saved, buildOf(saved));
 canvas.addEventListener('pointermove', (event) => {
   if (!photo || !event.buttons) return;
-  photo.yaw -= event.movementX * 0.008;
-  photo.pitch = Math.min(1.3, Math.max(0.03, photo.pitch + event.movementY * 0.006));
+  const drag = dragOf(event);
+  photo.yaw -= drag.x * 0.008;
+  photo.pitch = Math.min(1.3, Math.max(0.03, photo.pitch + drag.y * 0.006));
 });
 addEventListener('resize', resize);
 applySettings();

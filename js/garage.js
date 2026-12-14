@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { buildCar, disposeCar } from './car.js';
+import { viewSize, dragOf } from './screen.js';
 
 const IDLE_SPIN = 0.3, RESUME_AFTER = 2.5;
 
@@ -32,7 +33,7 @@ export class Garage {
     this.scene.background = new THREE.Color(0x0c0d11);
     this.scene.environment = studio(renderer);
     this.scene.environmentIntensity = 1.6;
-    this.camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(34, viewSize().width / viewSize().height, 0.1, 100);
     this.camera.position.set(6.4, 2.2, 7.8);
     this.camera.lookAt(0, 0.35, 0);
     this.idle = RESUME_AFTER;
@@ -51,7 +52,7 @@ export class Garage {
     const canvas = renderer.domElement;
     canvas.addEventListener('pointermove', (event) => {
       if (!event.buttons || !active() || !this.car) return;
-      this.car.rotation.y += event.movementX * 0.008;
+      this.car.rotation.y += dragOf(event).x * 0.008;
       this.idle = 0;
     });
   }

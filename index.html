@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Shahrah-e-Faisal, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges, a six-lane city highway with score-attack traffic runs, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=0.7.1">
 </head>
 <body>
 <canvas id="stage"></canvas>
@@ -24,7 +24,7 @@
     <button class="btn" data-go="profile">Profile</button>
     <button class="btn" data-go="settings">Settings</button>
   </nav>
-  <p class="wallet">Level <b data-level></b> · Credits <b data-credits></b></p>
+  <p class="wallet">Level <b data-level></b> · Credits <b data-credits></b> · Version <b id="version"></b></p>
 </section>
 
 <section id="driver" class="screen" hidden>
@@ -185,8 +185,11 @@
   <div class="toolbar"><span class="live">REPLAY</span><button class="btn" id="replayBack">Back to results</button></div>
 </section>
 
-<div id="turn"><b>↻</b><p>Turn your phone sideways</p><small>The game plays in landscape. Tap any button and it will stay that way.</small></div>
-
-<script type="module" src="js/main.js"></script>
+<script type="module">
+  // Before the game starts, ask the server whether any of its files changed, so a phone never runs old cached copies.
+  const FILES = ['js/audio.js', 'js/car.js', 'js/data.js', 'js/effects.js', 'js/garage.js', 'js/input.js', 'js/kit.js', 'js/main.js', 'js/post.js', 'js/race.js', 'js/replay.js', 'js/save.js', 'js/screen.js', 'js/scenery.js', 'js/sky.js', 'js/track.js', 'js/traffic.js', 'js/ui.js'];
+  await Promise.allSettled(FILES.map((file) => fetch(file, { cache: 'no-cache' })));
+  import('./js/main.js');
+</script>
 </body>
 </html>
