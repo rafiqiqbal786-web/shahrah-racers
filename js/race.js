@@ -27,7 +27,8 @@ const GATES = [[0.15, 'race'], [0.36, 'drift'], [0.53, 'speedtrap'], [0.77, 'ove
 const LAMP_BREAK = 12, GLASS_BREAK = 50;
 const HORN_RANGE = 70, GHOST_STEP = 0.1, SLIDE = 14;
 // How quickly the front wheels follow the controls, and the chase camera follows the car (per second).
-const STEER_RATE = 18, CAMERA_RATE = 9;
+// The wheel follows the driver's hands at STEER_RATE when slow, easing to STEER_FAST at FAST_SPEED so the car stays calm at speed.
+const STEER_RATE = 16, STEER_FAST = 8, FAST_SPEED = 75, CAMERA_RATE = 6, CAMERA_LOOK = 1.6;
 // Score: share of top speed above which driving flat out pays points, and the points per metre it pays.
 const FLAT_OUT = 0.85, FLAT_OUT_PAY = 0.2;
 // Brightness of tail lamps: lamps off, lamps on, braking.
@@ -67,7 +68,7 @@ export class Race {
     this.track = new Track(byId(TRACKS, config.track), light, weather);
     this.scene = new THREE.Scene();
     this.scene.fog = this.track.fog;
-    this.scene.environment = environment(renderer, this.track.sky);
+    this.scene.environment = environment(renderer, this.track.sky, new THREE.Color(this.track.def.theme.ground).multiplyScalar(light.ground));
     this.scene.environmentIntensity = light.env;
     this.effects = new Effects(weather.fall, weather.wet === 1);
     this.scene.add(this.track.group, this.effects.group);
@@ -144,7 +145,7 @@ export class Race {
     const { theme } = this.track.def, { count, mix } = theme.traffic, { back, forth } = lanesOf(theme), L = this.track.length, list = [];
     for (let k = 0; k < count; k++) {
       const kind = mix[Math.floor(Math.random() * mix.length)], [slow, fast] = TRAFFIC_SPEED[kind], dir = back.length && k % 5 === 4 ? -1 : 1;
-      const mesh = kind === 'car' ? buildCar(CARS[k % 5], { ...factoryBuild(CARS[k % 5]), paint: TRAFFIC_PAINT[k % 5], wing: 0, hood: 0, livery: 0 }) : buildTraffic(kind, k);
+      const mesh = kind === 'car' ? buildCar(CARS[k % 5], { ...factoryBuild(CARS[k % 5]), paint: TRAFFIC_PAINT[k % 5], wing: 0, hood: 0, livery: 0 }, false) : buildTraffic(kind, k);
       const lane = (dir < 0 ? back[0] : forth[k % forth.length]) * this.track.halfWidth, cruise = (slow + Math.random() * (fast - slow)) / 3.6;
       const vehicle = { mesh, lane, lat: lane, dir, cruise, v: cruise * dir, drift: 0, passed: false, ahead: false, hurry: 0, s: 100 + ((k + Math.random() * 0.6) / count) * (L - 300), len: mesh.userData.len, wid: mesh.userData.wid };
       mesh.rotation.order = 'YXZ';
@@ -386,8 +387,9 @@ export class Race {
 
   drivePlayer(dt, input) {
     const p = this.player, track = this.track;
-    p.steer += (input.steer - p.steer) * Math.min(1, dt * STEER_RATE);
-    const speed = Math.abs(p.v), turning = Math.abs(p.steer) > 0.2;
+    const speed = Math.abs(p.v);
+    p.steer += (input.steer - p.steer) * Math.min(1, dt * (STEER_RATE + (STEER_FAST - STEER_RATE) * Math.min(1, speed / FAST_SPEED)));
+    const turning = Math.abs(p.steer) > 0.2;
     p.offRoad = Math.abs(p.lat) > track.halfWidth;
     // A drift starts with the handbrake while steering at speed. It lasts while the handbrake is held or the wheel
     // stays turned into the slide, and ends when the car is straightened, slowed down or leaves the road.
@@ -936,7 +938,9 @@ export class Race {
       this.camH += wrapAngle(mesh.rotation.y - p.slipAngle * p.loose * 0.75 - this.camH) * Math.min(1, dt * CAMERA_RATE);
       const heading = this.camH + this.orbit + behind, sin = Math.sin(heading), cos = Math.cos(heading), back = (far ? 9.5 : 6.4) + frac * 1.6;
       camera.position.set(mesh.position.x - sin * back, mesh.position.y + (far ? 3.6 : 2.5), mesh.position.z - cos * back);
-      aim.set(mesh.position.x + sin * 8, mesh.position.y + 1.1, mesh.position.z + cos * 8);
+      // The camera looks a little into the bend, as a driver's eyes do.
+      const look = -p.steer * CAMERA_LOOK * Math.min(1, Math.abs(p.v) / 30);
+      aim.set(mesh.position.x + sin * 8 + cos * look, mesh.position.y + 1.1, mesh.position.z + cos * 8 - sin * look);
     }
     camera.position.x += (Math.random() - 0.5) * this.shake;
     camera.position.y += (Math.random() - 0.5) * this.shake;

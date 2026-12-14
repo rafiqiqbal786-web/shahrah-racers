@@ -7,7 +7,7 @@ const PAINT = 0, GLASS = 1, SECOND = 2, CARBON = 3, WELL = 4;
 const SHAPE = { belt: 0.9, ride: 0.17, wheel: 0.35, tail: 0, haunch: 0.02, bow: 0.2, mid: false, ev: false };
 const TYRE_WIDTH = 0.26, RIDE_DROP = 0.028;
 // Gap between a tyre and its wheel arch, and the sharpest fold (as a cosine) that still shades as a smooth curve.
-const ARCH_GAP = 0.075, SMOOTH = Math.cos(0.56);
+const ARCH_GAP = 0.055, SMOOTH = Math.cos(0.56);
 const matrix = new THREE.Matrix4(), spot = new THREE.Vector3(), turn = new THREE.Quaternion(), euler = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
 
 function canvasTexture(width, height, draw, repeat) {
@@ -286,9 +286,19 @@ function crease(geo) {
   return flat;
 }
 
-// Skins a surface over a row of cross-sections. slotOf(band, segment) picks the material slot.
-function loft(rings, slotOf) {
-  const count = rings[0].length, top = count / 2, buckets = [[], [], [], [], []], uv = [];
+// Doubles the points of a closed section, rounding it: each new point lies on the smooth curve through its four neighbours.
+function refine(ring) {
+  const n = ring.length;
+  return ring.flatMap((b, k) => {
+    const a = ring[(k + n - 1) % n], c = ring[(k + 1) % n], d = ring[(k + 2) % n];
+    return [b, b.map((value, axis) => (9 * (value + c[axis]) - a[axis] - d[axis]) / 16)];
+  });
+}
+
+// Skins a surface over a row of cross-sections. slotOf(band, segment) picks the material slot, counting segments of the
+// sections as given. fine: the sections are rounded with twice the points first (player and rival cars; traffic goes without).
+function loft(sections, slotOf, fine) {
+  const rings = fine ? sections.map(refine) : sections, step = fine ? 2 : 1, count = rings[0].length, top = count / 2, buckets = [[], [], [], [], []], uv = [];
   // Wrap coordinates in metres: along the car, and round the section away from the top centre line (mirrored left and right).
   for (const ring of rings) {
     const run = [0];
@@ -297,7 +307,7 @@ function loft(rings, slotOf) {
   }
   for (let s = 0; s < rings.length - 1; s++) for (let k = 0; k < count; k++) {
     const a = s * count + k, b = s * count + ((k + 1) % count), c = a + count, d = b + count;
-    buckets[slotOf(s, k)].push(a, c, b, b, c, d);
+    buckets[slotOf(s, Math.floor(k / step))].push(a, c, b, b, c, d);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(rings.flat(2), 3));
@@ -376,20 +386,20 @@ export function contactShadow(width, length) {
   return shadow;
 }
 
-// Returns a car facing +z with its wheels on y = 0. build: see DEFAULT_BUILD in data.js (defaults to the factory look).
+// Returns a car facing +z with its wheels on y = 0. build: see DEFAULT_BUILD in data.js (defaults to the factory look). fine: false builds a lighter body for traffic.
 // userData: wheels (spin on x), steer (front pivots, turn on y), shell (the body, which rolls and pitches on the
 // wheels), shadow (contact shadow), beams (lamp glows, off until switched on: head left, tail left, head right, tail
 // right), tailGlow, head and tail (lamp materials, [left, right]), radius, eye (bonnet camera position), seat (the
 // driver's eyes), helm (steering wheel, turns on z), cockpit (fittings for the cockpit camera), flames (nitro flame
 // meshes), paint, glass and body (for damage), len and wid in metres.
-export function buildCar(def, build = factoryBuild(def)) {
+export function buildCar(def, build = factoryBuild(def), fine = true) {
   const shape = { ...SHAPE, ...def.shape }, { L, W, H, hood, deck, rakeF, rakeR, nose, belt, ride, wheel: R, haunch, mid } = shape;
   const half = L / 2, w = W / 2, cowl = half - L * hood, tail = -half + L * deck, rise = H - belt;
   const axleF = half - L * 0.18, axleR = -half + L * 0.19, hoodFront = belt - nose, deckTop = belt + 0.02 + shape.tail;
   const livery = build.livery, stripe = livery === 1 || livery === 3, twoTone = livery === 2 || livery === 3;
 
   const paint = paintMaterial(build.paint, build.finish, build.wrap, build.second), second = paintMaterial(build.second, build.finish);
-  const glass = new THREE.MeshStandardMaterial({ color: TINTS[build.tint].hex, roughness: 0.03, metalness: 0.7, transparent: true, opacity: 0.66, emissive: 0xffffff, emissiveMap: glassCracks, emissiveIntensity: 0 });
+  const glass = new THREE.MeshStandardMaterial({ color: TINTS[build.tint].hex, roughness: 0.02, metalness: 0.75, transparent: true, opacity: 0.82, envMapIntensity: 1.5, emissive: 0xffffff, emissiveMap: glassCracks, emissiveIntensity: 0 });
   const lampHex = LAMP_COLORS[build.lamps].hex;
   // One lamp material per side (left, right), so a crash can put a single lamp out.
   const headLamps = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: lampHex, emissiveIntensity: 2.2, roughness: 0.1, ...DECAL }));
@@ -445,7 +455,7 @@ export function buildCar(def, build = factoryBuild(def)) {
     if (stripe && (segment === 9 || segment === 10) && !capped) return SECOND;
     if (twoTone && ((segment >= 1 && segment <= 4) || (segment >= 15 && segment <= 18))) return SECOND;
     return PAINT;
-  }), [paint, glass, second, carbon, trim]);
+  }, fine), [paint, glass, second, carbon, trim]);
 
   // Greenhouse: curved screens rising to the roof, black B-pillar, optional carbon or glass roof.
   const span = cowl - tail, peak = Math.min(1, span / (rise * (rakeF + rakeR))), roofShare = mid ? 0.7 : 0.78;
@@ -466,7 +476,7 @@ export function buildCar(def, build = factoryBuild(def)) {
     if (lift(z) < 0.93) return side && !front && rakeR < 1.2 ? PAINT : GLASS;
     if (side) return cabinZ[band] >= pillar && pillar > cabinZ[band + 1] ? CARBON : GLASS;
     return stripe && (segment === 4 || segment === 5) && build.roof === 0 ? SECOND : roofSlot;
-  }), [paint, glass, second, carbon]);
+  }, fine), [paint, glass, second, carbon]);
 
   // Cabin seen through the glass: dark deck and dashboard, two seats, and the driver at the wheel on the right.
   const parts = new Parts(), seatZ = Math.min(pillar + 0.3, cowl - rise * rakeF - 0.25), seatX = widthAt(seatZ) * 0.4, seatH = rise * 0.5;

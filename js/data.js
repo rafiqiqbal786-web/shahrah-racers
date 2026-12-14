@@ -288,13 +288,13 @@ export const TRACKS = [
 ];
 
 // Times of day. sun: direction to the sun or moon, light/power: its colour and strength, fill: sky light,
-// env: strength of reflections, sky: [top, horizon] when the map's own colours are not used, glow: sunrise/sunset colour,
+// env: strength of reflections, ground: brightness of the land in reflections, sky: [top, horizon] when the map's own colours are not used, glow: sunrise/sunset colour,
 // lit: lamps, windows and headlights are on, dark: full night.
 export const TIMES = {
-  day: { name: 'Day', sun: [0.45, 0.7, 0.3], light: 0xfff1d6, power: 2.8, fill: 1.3, env: 0.7 },
-  dawn: { name: 'Dawn', sun: [0.75, 0.2, -0.35], light: 0xffd0a8, power: 2, fill: 0.95, env: 0.65, sky: [0x4f74b8, 0xf0cdb0], glow: 0xffb27a },
-  dusk: { name: 'Sunset', sun: [-0.8, 0.14, 0.3], light: 0xff9c5a, power: 1.9, fill: 0.8, env: 0.7, sky: [0x232a6e, 0xe8805e], glow: 0xff5a30, lit: true },
-  night: { name: 'Night', sun: [-0.3, 0.55, -0.5], light: 0x9fb4ff, power: 1, fill: 2.4, env: 1.5, lit: true, dark: true },
+  day: { name: 'Day', sun: [0.45, 0.7, 0.3], light: 0xfff1d6, power: 2.8, fill: 1.3, env: 0.7, ground: 0.45 },
+  dawn: { name: 'Dawn', sun: [0.75, 0.2, -0.35], light: 0xffd0a8, power: 2, fill: 0.95, env: 0.65, ground: 0.35, sky: [0x4f74b8, 0xf0cdb0], glow: 0xffb27a },
+  dusk: { name: 'Sunset', sun: [-0.8, 0.14, 0.3], light: 0xff9c5a, power: 1.9, fill: 0.8, env: 0.7, ground: 0.3, sky: [0x232a6e, 0xe8805e], glow: 0xff5a30, lit: true },
+  night: { name: 'Night', sun: [-0.3, 0.55, -0.5], light: 0x9fb4ff, power: 1, fill: 2.4, env: 1.5, ground: 0.1, lit: true, dark: true },
 };
 
 // Weather. grip: tyre grip factor, fog: fog density factor, grey: how overcast the sky is (0..1), wet: road wetness (0..1),
@@ -405,7 +405,7 @@ export const ACHIEVEMENTS = [
 export const PHOTO_FILTERS = [['Natural', 'none'], ['Warm', 'sepia(0.35) saturate(1.3)'], ['Vivid', 'saturate(1.6) contrast(1.1)'], ['Cool', 'hue-rotate(-12deg) saturate(1.1) brightness(1.05)'], ['Noir', 'grayscale(1) contrast(1.2)']];
 
 // Shown on the title screen; raise it with every release (and the ?v= on the style sheet link in index.html).
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper', 'Cockpit'];
 export const POLICE_CAR = 'bavarm';
 
