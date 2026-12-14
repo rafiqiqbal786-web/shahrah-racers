@@ -15,6 +15,11 @@ const NEAR_MISS_BONUS = 0.6, PICKUP_BONUS = 1, PICKUPS = 6, PICKUP_REST = 8;
 const DRAFT_RANGE = 28, CHECKPOINTS = 8, TRAPS = [0.15, 0.4, 0.65, 0.9], KNOCKOUT_EVERY = 22, STUN = 2.5, MAX_COPS = 6, WRECK_TIME = 2.2;
 const VIEWS = ['chase', 'far', 'hood', 'bumper'];
 const HORN_RANGE = 70, GHOST_STEP = 0.1, SLIDE = 9;
+// Drifting: slowest speed (m/s) it works at, widest slide angle (rad), how much tighter the car turns, seconds the
+// slide outlasts the controls, and how sharp a bend (1/m) has to be for the DRIFT prompt.
+const DRIFT_SPEED = 14, DRIFT_ANGLE = 0.62, DRIFT_TURN = 1.3, DRIFT_HOLD = 0.25, DRIFT_BEND = 0.006;
+// Rivals: sideways speed limit (m/s) and how quickly they reach it; they cannot move sideways while standing still.
+const RIVAL_SWERVE = 5, RIVAL_SETTLE = 3;
 // Drag racing: metres to run, top speed of each gear as a share of the car's, and the rev band of a perfect shift.
 const DRAG_LENGTH = 800, DRAG_GEARS = [0.2, 0.36, 0.52, 0.68, 0.85, 1.2], DRAG_ZONE = [0.84, 0.97];
 const round = (value) => Math.round(value * 100) / 100;
@@ -64,7 +69,8 @@ export class Race {
     Object.assign(p, {
       nitroMax: nitro, nitro, brake: BRAKE * stats.brake * (mods.brake ?? 1), bonus: mods.bonus ?? 1, voice: carDef.voice, boost: false, free: 0, steer: 0, slip: 0, lap: 0,
       lapStart: 0, bestLap: null, wrong: false, braking: false, offRoad: false, draft: false, health: 100, wreck: 0, style: 0, vx: 0, vz: 0,
-      loc: { i: 0, lateral: 0, y: 0, dist: 0 }, drift: { points: 0, time: 0, idle: 0 },
+      sliding: 0, loose: 0, hold: 0, slipAngle: 0, lean: 0, dive: 0,
+      loc: { i: 0, f: 0, lateral: 0, y: 0, dist: 0 }, drift: { points: 0, time: 0, idle: 0 },
       tally: { nearMisses: 0, takedowns: 0, drift: 0, topSpeed: 0, perfectStarts: 0, draft: 0, distance: 0 },
     });
     this.player = p;
@@ -93,6 +99,7 @@ export class Race {
       this.lamp.target.position.set(0, -0.4, 30);
       p.mesh.add(this.lamp, this.lamp.target);
     }
+    for (const mesh of this.vehicles()) if (mesh) mesh.userData.beams.visible = Boolean(light.lit);
     this.update(0, null);
   }
 
@@ -141,6 +148,7 @@ export class Race {
       return light.material;
     });
     mesh.rotation.order = 'YXZ';
+    mesh.userData.beams.visible = Boolean(TIMES[this.config.light].lit);
     this.scene.add(mesh);
     this.cops.push({ mesh, bar, isCop: true, name: 'Police', len: def.shape.L, wid: def.shape.W, s: p.s - 70 - this.cops.length * 14, lat: 0, lane: (this.cops.length % 3 - 1) * 2.4, v: p.v, drift: 0, stun: 0, finish: null, top: p.top * 1.1, accel: p.accel * 1.3, grip: p.grip });
   }
@@ -148,7 +156,7 @@ export class Race {
   // Puts the player on the road at sample i, stopped and facing along the lap.
   resetPlayer(i, lat) {
     const p = this.player, t = this.track.tan[i], at = this.track.pos[i], r = this.track.right[i];
-    Object.assign(p, { x: at.x + r.x * lat, z: at.z + r.z * lat, h: Math.atan2(t.x, t.z), vx: 0, vz: 0, v: 0 });
+    Object.assign(p, { x: at.x + r.x * lat, z: at.z + r.z * lat, h: Math.atan2(t.x, t.z), vx: 0, vz: 0, v: 0, sliding: 0, loose: 0 });
     this.track.locate(p.x, p.z, i, p.loc);
     p.y = p.loc.y;
   }
@@ -246,7 +254,7 @@ export class Race {
       can.mesh.rotation.y += dt * 3;
     }
     if (this.track.storm(dt)) thunder();
-    this.effects.update(dt, p.mesh, { sliding: this.manual ? Math.min(1, p.slip / 9) : 0, dusty: p.offRoad, speed: Math.abs(p.v), hurt: 1 - p.health / 100, covered: this.track.covered(p.loc.i) }, this.camera.position);
+    this.effects.update(dt, p.mesh, { sliding: this.manual ? Math.min(1, p.slip / 9 + p.loose) : 0, dusty: p.offRoad, speed: Math.abs(p.v), hurt: 1 - p.health / 100, covered: this.track.covered(p.loc.i) }, this.camera.position);
     this.track.aimSun(p.mesh.position);
     this.updateCamera(dt, input);
     this.recorder.capture(dt, this.vehicles());
@@ -267,27 +275,51 @@ export class Race {
   drivePlayer(dt, input) {
     const p = this.player, track = this.track;
     p.steer += (input.steer - p.steer) * Math.min(1, dt * 8);
-    const speed = Math.abs(p.v);
-    const yaw = Math.min(2 * Math.min(1, speed / 7), p.grip / Math.max(speed, 1)) * (input.hand ? 1.7 : 1);
-    p.h -= p.steer * yaw * Math.sign(p.v) * dt;
+    const speed = Math.abs(p.v), turning = Math.abs(p.steer) > 0.2;
+    p.offRoad = Math.abs(p.lat) > track.halfWidth;
+    // A drift starts with the handbrake while steering at speed. It lasts while the handbrake is held or the wheel
+    // stays turned into the slide, and ends when the car is straightened, slowed down or leaves the road.
+    if (input.hand && turning && speed > DRIFT_SPEED && !p.offRoad) p.sliding = Math.sign(p.steer);
+    p.hold = p.sliding && (input.hand || p.steer * p.sliding > 0.2) ? DRIFT_HOLD : p.hold - dt;
+    if (p.hold <= 0 || speed < DRIFT_SPEED * 0.6 || p.offRoad) p.sliding = 0;
+    p.loose += ((p.sliding ? 1 : 0) - p.loose) * Math.min(1, dt * 5);
+
+    // Slip angle: how far the car is travelling to the right of where its nose points.
+    const sin0 = Math.sin(p.h), cos0 = Math.cos(p.h), slip = speed > 3 ? Math.atan2(p.vz * sin0 - p.vx * cos0, Math.abs(p.vx * sin0 + p.vz * cos0)) : 0;
+    const yaw = Math.min(2 * Math.min(1, speed / 7), p.grip / Math.max(speed, 1)) * (1 + (DRIFT_TURN - 1) * p.loose);
+    // In a drift the nose swings out to a slide angle: half of the full angle with the wheel straight, all of it
+    // with the wheel turned into the bend, none with full opposite lock.
+    const angle = DRIFT_ANGLE * (0.5 + 0.5 * clamp(p.steer * p.sliding, -1, 1)), path = p.steer * yaw * Math.sign(p.v || 1);
+    const rate = path + p.loose * clamp((slip + p.sliding * angle) * 3, -1.4, 1.4);
+    p.h -= rate * dt;
+    p.slipAngle = slip;
     const sin = Math.sin(p.h), cos = Math.cos(p.h);
     let vf = p.vx * sin + p.vz * cos, vl = p.vz * sin - p.vx * cos;
 
-    p.offRoad = Math.abs(p.lat) > track.halfWidth;
     p.free = Math.max(0, p.free - dt);
     p.boost = p.free > 0 || (this.fire(input) && p.nitro > 0 && vf > 5);
     if (p.free <= 0) p.nitro = p.boost ? Math.max(0, p.nitro - dt) : Math.min(p.nitroMax, p.nitro + dt * 0.15);
-    p.braking = input.brake;
+    p.braking = input.brake || (input.hand && !p.sliding);
     this.slipstream(dt);
-    const top = p.top * (p.boost ? 1.12 : 1) * (p.offRoad ? 0.6 : 1) * (p.draft ? 1.05 : 1) * (p.health < 35 ? 0.92 : 1);
-    if (p.braking) vf = Math.max(0, vf - p.brake * dt);
+    const top = p.top * (p.boost ? 1.12 : 1) * (p.offRoad ? 0.6 : 1) * (p.draft ? 1.05 : 1) * (p.health < 35 ? 0.92 : 1), before = vf;
+    // The handbrake alone locks the rear wheels: a weaker brake than the pedal. Held through a drift it only trims speed.
+    if (input.brake) vf = Math.max(0, vf - p.brake * dt);
+    else if (input.hand) vf = Math.max(0, vf - p.brake * (p.sliding ? 0.12 : 0.55) * dt);
     else if (this.options.autoGas || input.gas || p.boost) vf += (vf < 0 ? BRAKE : p.accel * (p.boost ? 1.8 : 1) * Math.max(0, 1 - (vf / top) ** 2)) * dt;
     else vf -= Math.sign(vf) * Math.min(Math.abs(vf), COAST * dt);
     if (vf > top) vf -= (vf - top) * 2 * dt;
     if (track.narrow[p.loc.i] && vf > 20) this.shake = Math.max(this.shake, 0.05);
-    vf -= Math.sign(vf) * Math.min(Math.abs(vf), Math.abs(vl) * 0.6 * dt);
-    vl *= Math.exp(-(input.hand ? 1.5 : p.offRoad ? 4 : SLIDE * this.weather.grip ** 2) * dt);
+    // Sideways grip turns the car's travel toward its nose without costing speed. In a drift the grip is cut to just
+    // what holds the car at its slide angle.
+    const hold = SLIDE * this.weather.grip ** 2, loose = Math.min(hold, Math.max(0.7, Math.abs(path) / Math.tan(Math.max(0.12, angle)))), pace = Math.hypot(vf, vl);
+    vl *= Math.exp(-(p.offRoad ? 4 : hold + (loose - hold) * p.loose) * dt);
+    vf = (vf < 0 ? -1 : 1) * Math.sqrt(Math.max(0, pace * pace - vl * vl));
+    // Sliding tyres scrub speed off, far less in a held drift than in a skid.
+    vf -= Math.sign(vf) * Math.min(Math.abs(vf), Math.abs(vl) * (0.6 - 0.5 * p.loose) * dt);
     p.slip = Math.abs(vl);
+    // Weight shifts: the body rolls out of a bend, dives under braking and squats under power.
+    p.lean += (clamp(rate * speed * 0.0022, -0.075, 0.075) - p.lean) * Math.min(1, dt * 6);
+    p.dive += (clamp(dt > 0 ? (before - vf) / dt * 0.0022 : 0, -0.022, 0.05) - p.dive) * Math.min(1, dt * 6);
     p.vx = vf * sin - vl * cos;
     p.vz = vf * cos + vl * sin;
     p.x += p.vx * dt;
@@ -313,6 +345,11 @@ export class Race {
           p.drift.points = 0;
         }
       }
+    }
+    // Driving onto or off a bridge: the expansion joint thumps under the wheels.
+    if (Boolean(track.gorge[prev]) !== Boolean(track.gorge[loc.i]) && speed > 10) {
+      thump(0.25);
+      this.shake = Math.max(this.shake, 0.12);
     }
     const n = track.count;
     if (prev > n * 0.75 && loc.i < n * 0.25) this.crossLine();
@@ -356,7 +393,7 @@ export class Race {
     const top = p.top * (p.boost ? 1.12 : 1), limit = p.top * DRAG_GEARS[p.gear], band = p.gear > 0 && p.v < limit * 0.4 ? 0.6 : 1.1;
     p.v = Math.min(limit, p.v + p.accel * (p.boost ? 1.8 : 1) * band * Math.max(0, 1 - (p.v / top) ** 2) * dt);
     p.s += p.v * dt;
-    p.loc.i = Math.floor((p.s % track.length) / track.step) % track.count;
+    p.loc.i = track.index(p.s);
     p.tally.distance += p.v * dt;
     p.tally.topSpeed = Math.max(p.tally.topSpeed, p.v * 3.6);
   }
@@ -423,6 +460,8 @@ export class Race {
 
   end() {
     this.player.tally.drift += this.player.drift.points;
+    // From here the autopilot drives the car, and drift holds its sideways speed like any rival's.
+    this.player.drift = 0;
     this.player.finish = this.clock;
     this.player.boost = false;
     this.state = 'finished';
@@ -513,7 +552,7 @@ export class Race {
   // Rivals, police and the player's car after the finish follow the road in lap coordinates.
   driveRival(r, dt) {
     const track = this.track, n = track.count, L = track.length, laps = this.config.laps, p = this.player;
-    const i = Math.floor((((r.s % L) + L) % L) / track.step) % n, chase = r.isCop ? p.s - r.s : 0;
+    const i = track.index(r.s), chase = r.isCop ? p.s - r.s : 0;
     let top = r.top;
     if (r.isCop) {
       if (chase > 220) r.s = p.s - 90;
@@ -533,6 +572,7 @@ export class Race {
       const bend = Math.abs(track.turn[(i + k) % n]);
       if (bend > 1e-4) allow = Math.min(allow, Math.sqrt(r.grip / bend + 1.6 * RIVAL_BRAKE * k * track.step));
     }
+    r.braking = r.v > allow + 0.5;
     r.v = r.v < allow ? Math.min(allow, r.v + r.accel * Math.max(0, 1 - (r.v / top) ** 2) * dt) : Math.max(allow, r.v - RIVAL_BRAKE * dt);
 
     const edge = track.halfWidth - 1.4, look = (i + Math.round(r.v * 0.9 / track.step)) % n;
@@ -540,11 +580,12 @@ export class Race {
     for (const list of [this.racers, this.traffic]) for (const other of list) {
       const gap = this.lapGap(other.s - r.s), horizon = 14 + other.len + Math.max(r.v * 0.25, (r.v - other.v) * 0.6);
       if (other === r || other.outAt !== undefined || (r.isCop && other === p)) continue;
-      if (gap > 0 && gap < horizon && Math.abs(other.lat - r.lat) < other.wid / 2 + 1.5) target = other.lat + (other.lat > 0 ? -1 : 1) * (other.wid / 2 + 2);
+      // The dodge keeps applying at the spot it steers to, so the car settles there instead of weaving in and out.
+      if (gap > 0 && gap < horizon && Math.abs(other.lat - r.lat) < other.wid / 2 + 2.4) target = other.lat + (other.lat > 0 ? -1 : 1) * (other.wid / 2 + 2);
     }
-    const slide = clamp(clamp(target, -edge, edge - track.narrow[look]) - r.lat, -5 * dt, 5 * dt);
-    r.lat += slide;
-    r.drift = dt > 0 ? slide / dt : 0;
+    const swerve = RIVAL_SWERVE * Math.min(1, r.v / 12), want = clamp((clamp(target, -edge, edge - track.narrow[look]) - r.lat) * 2, -swerve, swerve);
+    r.drift += (want - r.drift) * Math.min(1, dt * RIVAL_SETTLE);
+    r.lat += r.drift * dt;
     r.s += r.v * dt / Math.max(0.6, 1 - r.lat * track.turn[i]);
     if (laps && r.finish === null && !r.isCop && r.s >= (laps + 1) * L) r.finish = this.clock;
   }
@@ -631,25 +672,32 @@ export class Race {
   }
 
   pose(r, dt) {
-    const { mesh } = r, { wheels, steer, tail, flames, radius } = mesh.userData, track = this.track;
+    const { mesh } = r, { wheels, steer, tail, flames, radius, shell } = mesh.userData, track = this.track, own = r === this.player;
     let t, turn = 0;
-    if (r === this.player) {
+    if (tail) {
       tail.emissiveIntensity = r.braking ? 4 : 0.6;
+      mesh.userData.tailGlow.opacity = r.braking ? 1 : 0.4;
+    }
+    if (own) {
       for (const flame of flames) {
         flame.visible = r.boost;
         flame.scale.z = 0.7 + Math.random() * 0.6;
       }
     }
-    if (r === this.player && this.state !== 'finished' && !this.drag) {
-      t = track.tan[r.loc.i];
+    if (own && this.state !== 'finished' && !this.drag) {
+      t = track.heading(r.loc.i, r.loc.f, aim);
       mesh.position.set(r.x, r.y, r.z);
       mesh.rotation.y = r.h;
-      turn = -r.steer * 0.4;
+      // The front wheels follow the steering; in a slide they point where the car is going (opposite lock).
+      turn = clamp(-r.steer * 0.4 * (1 - r.loose) - r.slipAngle * r.loose, -0.6, 0.6);
+      shell.rotation.set(r.dive, 0, -r.lean);
     } else {
-      t = track.tan[track.place(r.s, r.lat, mesh.position)];
+      track.place(r.s, r.lat, mesh.position);
+      t = track.dir;
       // The player's own car only has a sideways drift speed once the autopilot takes over after the finish.
-      const drift = r === this.player && this.state !== 'finished' ? 0 : r.drift;
+      const drift = own && this.state !== 'finished' ? 0 : r.drift;
       mesh.rotation.y = Math.atan2(t.x, t.z) - Math.atan2(drift, Math.max(Math.abs(r.v), 25)) + (r.dir < 0 ? Math.PI : 0) + (r.stun > 0 ? Math.sin(r.stun * 9) * 0.25 : 0);
+      if (shell) shell.rotation.set(0, 0, clamp(-track.turn[track.index(r.s)] * r.v * r.v * 0.0022, -0.06, 0.06));
     }
     if (r.isCop) r.bar.forEach((light, k) => { light.emissiveIntensity = Math.sin(this.clock * 14 + k * Math.PI) > 0 ? 6 : 0.2; });
     mesh.rotation.x = -Math.asin(t.y) * Math.cos(mesh.rotation.y - Math.atan2(t.x, t.z));
@@ -675,7 +723,8 @@ export class Race {
       }
     } else {
       const far = this.view === 'far';
-      this.camH += wrapAngle(mesh.rotation.y - this.camH) * Math.min(1, dt * 6);
+      // In a slide the camera stays behind the direction of travel, so the car is seen turned across the road.
+      this.camH += wrapAngle(mesh.rotation.y - p.slipAngle * p.loose * 0.75 - this.camH) * Math.min(1, dt * 6);
       const heading = this.camH + this.orbit + behind, sin = Math.sin(heading), cos = Math.cos(heading), back = (far ? 9.5 : 6.4) + frac * 1.6;
       camera.position.set(mesh.position.x - sin * back, mesh.position.y + (far ? 3.6 : 2.5), mesh.position.z - cos * back);
       aim.set(mesh.position.x + sin * 8, mesh.position.y + 1.1, mesh.position.z + cos * 8);
@@ -730,6 +779,12 @@ export class Race {
     return '';
   }
 
+  // True while a sharp bend is coming up fast and the car is not sliding yet: the moment to press DRIFT.
+  bendAhead() {
+    const p = this.player, track = this.track, i = (p.loc.i + Math.round(p.v * 0.9 / track.step)) % track.count;
+    return this.state === 'racing' && !this.drag && !p.sliding && p.v > DRIFT_SPEED * 2 && Math.abs(track.turn[i]) > DRIFT_BEND;
+  }
+
   hud() {
     const p = this.player, frac = Math.abs(p.v) / p.top, shown = Math.ceil(-this.clock), order = this.standings().filter((r) => r.outAt === undefined);
     const gear = this.drag ? p.gear : Math.max(0, GEARS.findIndex((limit) => frac < limit)), low = gear ? GEARS[gear - 1] : 0;
@@ -743,11 +798,11 @@ export class Race {
     else if (this.drag && rpm >= DRAG_ZONE[0] && gear < DRAG_GEARS.length - 1) message = 'SHIFT';
     else if (p.drift.points > 20) message = `DRIFT ${Math.round(p.drift.points)} x${1 + Math.floor(p.drift.time / 2)}`;
     return {
-      kmh: Math.abs(p.v) * 3.6, gear: gear + 1, rpm, zone: this.drag ? DRAG_ZONE : null,
+      kmh: (this.manual && !this.drag ? Math.hypot(p.vx, p.vz) : Math.abs(p.v)) * 3.6, gear: gear + 1, rpm, zone: this.drag ? DRAG_ZONE : null,
       nitro: p.nitro / p.nitroMax, position: order.indexOf(p) + 1, total: order.length,
       lap: this.drag ? `${Math.max(0, Math.round(this.rule.finishAt - p.s))} m` : this.config.laps ? `Lap ${lap}/${this.config.laps}` : `Lap ${lap}`, time: Math.max(0, p.finish ?? this.clock),
       lapTime: p.lap > 0 && this.state === 'racing' ? this.clock - p.lapStart : 0, best: p.bestLap, message, warn: p.wrong || p.wreck > 0, big: this.state !== 'racing' || this.clock < 1,
-      goal: this.goal(), health: p.health / 100, busted: this.rule.busted, style: Math.round(p.style), boost: p.boost, draft: p.draft,
+      goal: this.goal(), bend: this.bendAhead(), learn: this.bendAhead() && !p.tally.drift && !p.drift.time, health: p.health / 100, busted: this.rule.busted, style: Math.round(p.style), boost: p.boost, draft: p.draft,
       tower: order.slice(0, 8).map((r) => ({ name: r.name.split(' ')[0], gap: r === p ? 0 : Math.round(r.s - p.s), me: r === p })),
     };
   }

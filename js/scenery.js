@@ -294,7 +294,7 @@ function plants(track, rng, pick) {
   };
   if (spec.near) {
     const gap = Math.floor((2 * n) / spec.count);
-    for (let i = 0; i < n; i += gap) for (const side of [-1, 1]) grow(track.spot(i, side, 6));
+    for (let i = 0; i < n; i += gap) for (const side of [-1, 1]) if (track.open(i)) grow(track.spot(i, side, 6));
   } else {
     for (let k = 0; k < spec.count; k++) grow(pick(130));
   }
@@ -304,7 +304,7 @@ function plants(track, rng, pick) {
 
 // Karachi: tinted towers and flats in three styles with water tanks on the roofs, and a shop row along the road.
 function city(track, rng) {
-  const { theme } = track.def, n = track.count, lit = track.time.lit, sites = (theme.landmarks ?? []).map(([, f]) => f * n);
+  const { theme } = track.def, n = track.count, lit = track.time.lit, sites = [...(theme.landmarks ?? []).map(([, f]) => f), ...(theme.flyovers ?? [])].map((f) => f * n);
   const roof = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 1 }), wrap = (material) => [material, material, roof, roof, material, material];
   const styles = [
     { kind: 'flats', share: 0.5, w: [14, 24], h: [14, 34], material: facade('flats', lit) },
@@ -316,7 +316,7 @@ function city(track, rng) {
     const towers = [];
     for (let k = 0; k < theme.buildings * style.share; k++) {
       const i = Math.floor(rng() * n), at = track.spot(i, 1, 30 + rng() * 140), t = track.tan[i];
-      if (sites.some((s) => lapGap(i, s, n) < 24)) continue;
+      if (sites.some((s) => lapGap(i, s, n) < 24) || track.gorge[i]) continue;
       const w = style.w[0] + rng() * (style.w[1] - style.w[0]), h = style.h[0] + rng() ** 2 * (style.h[1] - style.h[0]), turn = Math.atan2(t.x, t.z) + (rng() - 0.5) * 0.3;
       const tint = style.kind === 'glass' ? new THREE.Color().setHSL(0.55 + rng() * 0.08, 0.25, 0.7 + rng() * 0.3) : new THREE.Color().setHSL(0.06 + rng() * 0.08, 0.1 + rng() * 0.2, 0.55 + rng() * 0.4);
       towers.push({ ...at, y: at.y - 1, w, h, turn, tint });
@@ -328,7 +328,7 @@ function city(track, rng) {
 
   const shops = [];
   for (let i = 0; i < n; i += 3) {
-    if (track.narrow[i] || track.narrow[(i + 8) % n] || track.narrow[(i + n - 8) % n] || sites.some((s) => lapGap(i, s, n) < 8) || rng() < 0.25) continue;
+    if (track.narrow[i] || track.narrow[(i + 8) % n] || track.narrow[(i + n - 8) % n] || sites.some((s) => lapGap(i, s, n) < 8) || track.gorge[i] || rng() < 0.25) continue;
     const at = track.spot(i, 1, 13 + rng() * 2), t = track.tan[i];
     shops.push({ ...at, y: at.y - 0.5, w: 11.6, h: 6.5 + rng() * 1.5, d: 8, turn: Math.atan2(t.x, t.z) + Math.PI / 2, tint: new THREE.Color().setHSL(0.08 + rng() * 0.1, 0.12, 0.7 + rng() * 0.3) });
   }
@@ -341,7 +341,9 @@ function houses(track, rng) {
   for (let c = 0; c < spec.clusters; c++) {
     const centre = Math.floor(rng() * n);
     for (let k = 0; k < spec.count / spec.clusters; k++) {
-      const i = (centre + Math.floor((rng() - 0.5) * 60) + n) % n, side = rng() < 0.7 ? -1 : 1, at = track.spot(i, side, 13 + rng() * 75), r = track.right[i];
+      const i = (centre + Math.floor((rng() - 0.5) * 60) + n) % n;
+      if (track.gorge[i]) continue;
+      const side = rng() < 0.7 ? -1 : 1, at = track.spot(i, side, 13 + rng() * 75), r = track.right[i];
       const w = 6 + rng() * 5, d = 5 + rng() * 3, h = rng() < 0.3 ? 6 : 3.2, turn = Math.atan2(-side * r.x, -side * r.z) + (rng() - 0.5) * 0.5;
       walls.push({ ...at, y: at.y - 3, w, h: h + 3, d, turn, tint: new THREE.Color(spec.walls[Math.floor(rng() * spec.walls.length)]) });
       roofs.push({ ...at, y: at.y + h, w: w * 1.12, h: spec.flat ? 0.35 : 1.6 + rng(), d: d * 1.12, turn, tint: new THREE.Color(spec.roofs[Math.floor(rng() * spec.roofs.length)]) });
@@ -356,7 +358,7 @@ function houses(track, rng) {
 function lamps(track) {
   const gap = track.def.theme.lamps, n = track.count, lit = track.time.lit, hw = track.halfWidth, poles = [], halos = [], pools = [];
   for (let i = 0; i < n; i += gap) {
-    if (track.covered(i)) continue;
+    if (!track.open(i)) continue;
     const side = (i / gap) % 2 ? 1 : -1, r = track.right[i], at = track.spot(i, side, 3.4), p = track.pos[i];
     poles.push({ ...at, s: 1, turn: Math.atan2(side * r.z, -side * r.x) });
     halos.push(at.x - side * r.x * 1.8, at.y + 7.9, at.z - side * r.z * 1.8);
@@ -451,7 +453,7 @@ function signs(track, rng) {
   const boards = { '-1': [], 1: [] }, posts = [];
   for (let i = 0; i < n; i += 5) {
     const bend = track.turn[i], side = bend > 0 ? -1 : 1, t = track.tan[i];
-    if (Math.abs(bend) < SHARP_BEND || track.covered(i) || (side > 0 && track.narrow[i])) continue;
+    if (Math.abs(bend) < SHARP_BEND || !track.open(i) || (side > 0 && track.narrow[i])) continue;
     const at = { ...track.spot(i, side, BARRIER_GAP + 1.5), s: 1, turn: Math.atan2(-t.x, -t.z) + side * 0.5 };
     boards[side].push(at);
     posts.push(at);
@@ -466,7 +468,7 @@ function signs(track, rng) {
 
   ADS.forEach(([title, line, background], k) => {
     const f = (k + 0.35 + rng() * 0.3) / ADS.length, i = Math.floor(f * n), side = k % 2 ? 1 : -1;
-    if (track.covered(i) || track.narrow[i]) return;
+    if (!track.open(i) || track.narrow[i]) return;
     const hoarding = site(track, f, side, side > 0 && theme.buildings ? 5.5 : 9);
     const panel = piece(hoarding, new THREE.BoxGeometry(13, 5.4, 0.4), faced(boardTexture([title, line], background, '#fff', 512, 208)), 0, 9.5, 0);
     panel.rotation.y = side * 0.88;
@@ -475,7 +477,7 @@ function signs(track, rng) {
 
   theme.places.forEach(([name, urdu, km], k) => {
     const f = (k + 0.6) / theme.places.length, i = Math.floor(f * n);
-    if (track.covered(i) || track.narrow[i]) return;
+    if (!track.open(i) || track.narrow[i]) return;
     const sign = site(track, f, -1, BARRIER_GAP + 2.6);
     piece(sign, new THREE.BoxGeometry(4.6, 1.9, 0.12), faced(boardTexture([`${name}  ${km}`, urdu], '#0b6b3a')), 0, 3.6, 0).rotation.y = -1.1;
     for (const x of [-1.6, 1.6]) piece(sign, new THREE.BoxGeometry(0.12, 4.4, 0.12), steel, x * Math.cos(1.1), 2.2, x * Math.sin(1.1));
@@ -511,6 +513,148 @@ function tunnel(track) {
     piece(portal, new THREE.BoxGeometry(2 * reach + 3, 2, 1.2), concrete, 0, 7.6, 0);
     for (const side of [-1, 1]) piece(portal, new THREE.BoxGeometry(1.5, 9, 1.2), concrete, side * (reach + 0.75), 3.5, 0);
   }
+}
+
+// Straight members (beams, cables, hangers) between pairs of points, drawn in one call. list: [[from, to, thickness]].
+function struts(list, material) {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, list.length), dummy = new THREE.Object3D();
+  list.forEach(([from, to, thick], k) => {
+    dummy.position.lerpVectors(from, to, 0.5);
+    dummy.lookAt(to);
+    dummy.scale.set(thick, thick, from.distanceTo(to));
+    dummy.updateMatrix();
+    mesh.setMatrixAt(k, dummy.matrix);
+  });
+  mesh.castShadow = true;
+  return mesh;
+}
+
+// What stands above each kind of bridge deck. rail(i, side, up) is a point over the deck edge; each builder fills
+// beams with [from, to, thickness] and lights with points that glow at night, and returns the colour of its steel.
+const SPANS = {
+  // Steel through truss: top and bottom chords, posts, diagonals and portal beams over the road.
+  truss(track, { from, to }, rail, beams, lights) {
+    const top = 7.2, panels = Math.floor((to - from) / 2);
+    for (let k = 0; k <= panels; k++) {
+      const i = from + k * 2, inner = k > 0 && k < panels;
+      for (const side of [-1, 1]) {
+        if (k < panels) {
+          beams.push([rail(i, side, 1), rail(i + 2, side, 1), 0.5]);
+          if (k > 0 && k < panels - 1) beams.push([rail(i, side, top), rail(i + 2, side, top), 0.5]);
+          beams.push(k % 2 || k === panels - 1 ? [rail(i, side, top), rail(i + 2, side, 1), 0.36] : [rail(i, side, 1), rail(i + 2, side, top), 0.36]);
+        }
+        if (inner) beams.push([rail(i, side, 1), rail(i, side, top), 0.3]);
+      }
+      if (inner) {
+        beams.push([rail(i, -1, top), rail(i, 1, top), 0.4]);
+        if (k < panels - 1) beams.push([rail(i, k % 2 ? -1 : 1, top), rail(i + 2, k % 2 ? 1 : -1, top), 0.2]);
+        if (k % 2) lights.push(rail(i, -1, top - 0.4), rail(i, 1, top - 0.4));
+      }
+    }
+    return 0x7d3327;
+  },
+
+  // Bowstring arch: a steel rib over each side of the deck, hangers down to it and bracing between the ribs.
+  arch(track, { from, to }, rail, beams, lights) {
+    const count = to - from, height = (k) => 1 + 17 * 4 * (k / count) * (1 - k / count);
+    for (let k = 0; k < count; k++) {
+      for (const side of [-1, 1]) {
+        beams.push([rail(from + k, side, height(k)), rail(from + k + 1, side, height(k + 1)), 0.9]);
+        if (k && k % 2 === 0) beams.push([rail(from + k, side, 1), rail(from + k, side, height(k)), 0.14]);
+      }
+      if (k % 3 === 0 && height(k) > 8) {
+        beams.push([rail(from + k, -1, height(k)), rail(from + k, 1, height(k)), 0.45]);
+        lights.push(rail(from + k, -1, height(k) - 0.6), rail(from + k, 1, height(k) - 0.6));
+      }
+    }
+    return 0xe4e2da;
+  },
+
+  // Suspension bridge: two concrete towers, a main cable draped over them on each side and hangers down to the deck.
+  cable(track, { from, to, floor }, rail, beams, lights) {
+    const count = to - from, first = Math.round(count * 0.22), second = count - first, peak = 34, edge = track.halfWidth + BARRIER_GAP + 1.4;
+    const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b6ad, map: track.detail, roughness: 0.9 });
+    const height = (k) => {
+      if (k < first) return 1 + (peak - 1) * (k / first) ** 1.5;
+      if (k > second) return 1 + (peak - 1) * ((count - k) / first) ** 1.5;
+      return 5 + (peak - 5) * ((2 * (k - first)) / (second - first) - 1) ** 2;
+    };
+    for (let k = 0; k < count; k++) for (const side of [-1, 1]) {
+      beams.push([rail(from + k, side, height(k)), rail(from + k + 1, side, height(k + 1)), 0.4]);
+      if (k && k !== first && k !== second) beams.push([rail(from + k, side, 1), rail(from + k, side, height(k)), 0.1]);
+      if (k % 2 === 0) lights.push(rail(from + k, side, height(k) + 0.3));
+    }
+    for (const k of [first, second]) {
+      const tower = across(track, (from + k) % track.count), base = floor - track.pos[(from + k) % track.count].y;
+      for (const side of [-1, 1]) piece(tower, new THREE.BoxGeometry(2.2, peak + 1.5 - base, 3.4), concrete, side * edge, (peak + 1.5 + base) / 2, 0);
+      for (const y of [peak - 1, peak * 0.55, -3]) piece(tower, new THREE.BoxGeometry(2 * edge, 2.2, 2.6), concrete, 0, y, 0);
+    }
+    return 0x2f3238;
+  },
+};
+
+// Bridges over the rivers: a concrete box girder under the road on piers, with the span's steelwork above it.
+function bridges(track) {
+  const edge = track.halfWidth + BARRIER_GAP + 0.8, n = track.count, concrete = new THREE.MeshStandardMaterial({ color: 0x8f8c85, map: track.detail, roughness: 0.95, side: THREE.DoubleSide });
+  const rail = (i, side, up) => {
+    const p = track.pos[i % n], right = track.right[i % n];
+    return new THREE.Vector3(p.x + right.x * side * edge, p.y + up, p.z + right.z * side * edge);
+  };
+  for (const bridge of track.bridges) {
+    const { from, to, kind, floor } = bridge, section = [[-1, 0.01], [-1, -1.8], [-0.55, -2.6], [0.55, -2.6], [1, -1.8], [1, 0.01]], piers = [], beams = [], lights = [];
+    const girder = new THREE.Mesh(ribbon(to - from, section.length, (i, r, raw, data) => {
+      const p = track.pos[i], right = track.right[i], [lat, up] = section[r];
+      data.pos.push(p.x + right.x * lat * (edge + 0.4), p.y + up, p.z + right.z * lat * (edge + 0.4));
+      data.uv.push((raw * track.step) / 3, r);
+    }, from, n), concrete);
+    girder.castShadow = girder.receiveShadow = true;
+    for (let i = from + 5; i <= to - 5; i += kind === 'cable' ? 400 : 7) {
+      const p = track.pos[i], t = track.tan[i];
+      piers.push({ x: p.x, y: floor - 2, z: p.z, w: track.halfWidth * 1.1, h: p.y - floor, d: 2.6, turn: Math.atan2(t.x, t.z) });
+    }
+    const paint = SPANS[kind](track, bridge, rail, beams, lights);
+    track.group.add(girder, struts(beams, new THREE.MeshStandardMaterial({ color: paint, roughness: 0.55, metalness: 0.5 })));
+    if (piers.length) track.group.add(instances(blockGeometry(), concrete, piers));
+    if (track.time.lit) {
+      const geo = new THREE.BufferGeometry().setFromPoints(lights);
+      track.group.add(new THREE.Points(geo, new THREE.PointsMaterial({ map: glowTexture(), color: kind === 'cable' ? 0xcfe2ff : 0xffc98a, size: 5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+    }
+  }
+}
+
+// Elevated expressway crossing over the track on concrete piers, with a green direction sign facing the drivers.
+function flyover(track, f) {
+  const g = across(track, Math.floor(f * track.count)), reach = track.halfWidth + BARRIER_GAP, length = 2 * reach + 520, lit = track.time.lit;
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x9a978f, map: track.detail, roughness: 0.95 });
+  piece(g, new THREE.BoxGeometry(length, 1.5, 12), concrete, 0, 7.6, 0);
+  for (const z of [-5.8, 5.8]) piece(g, new THREE.BoxGeometry(length, 1, 0.4), concrete, 0, 8.8, z);
+  for (let x = reach + 2.2; x < length / 2; x += 34) for (const side of [-1, 1]) {
+    piece(g, new THREE.BoxGeometry(2, 14, 7), concrete, side * x, 0, 0);
+    piece(g, new THREE.BoxGeometry(3.4, 1.2, 11), concrete, side * x, 6.4, 0);
+  }
+  const board = signMaterial(boardTexture(['SHAHRAH-E-FAISAL  ↑', 'شاہراہ فیصل'], '#0b6b3a', '#fff', 512, 160), lit);
+  piece(g, new THREE.PlaneGeometry(9, 2.8).rotateY(Math.PI), board, 0, 8.2, -6.05).castShadow = false;
+}
+
+// Steel footbridge over the road, as on Karachi's big roads: truss sides, stairs at both ends and a banner.
+function footbridge(track, f, k) {
+  const g = across(track, Math.floor(f * track.count)), reach = track.halfWidth + BARRIER_GAP + 1.6, [title, line, background] = ADS[k % ADS.length];
+  const steel = new THREE.MeshStandardMaterial({ color: k % 2 ? 0x1f5fa8 : 0xd9a514, roughness: 0.5, metalness: 0.4 }), tread = new THREE.MeshStandardMaterial({ color: 0x55585f, roughness: 0.8 });
+  const beams = [], at = (x, y, z) => new THREE.Vector3(x, y, z);
+  piece(g, new THREE.BoxGeometry(2 * reach, 0.25, 2.6), tread, 0, 6.1, 0);
+  for (const z of [-1.3, 1.3]) {
+    for (const y of [6.2, 7.5]) beams.push([at(-reach, y, z), at(reach, y, z), 0.14]);
+    for (let x = -reach, lean = 0; x < reach - 0.1; x += reach / 5, lean++) beams.push([at(x, lean % 2 ? 7.5 : 6.2, z), at(x + reach / 5, lean % 2 ? 6.2 : 7.5, z), 0.08]);
+  }
+  for (const side of [-1, 1]) {
+    for (const z of [-1.3, 1.3]) beams.push([at(side * reach, -3, z), at(side * reach, 7.5, z), 0.3]);
+    const stairs = piece(g, new THREE.BoxGeometry(12.6, 0.3, 2.2), tread, side * (reach + 6.1), 3.05, 0);
+    stairs.rotation.z = side * -0.5;
+    for (const z of [-1.1, 1.1]) beams.push([at(side * reach, 7.2, z), at(side * (reach + 11.4), 1, z), 0.08]);
+  }
+  g.add(struts(beams, steel));
+  const banner = signMaterial(boardTexture([title, line], background, '#fff', 512, 96), track.time.lit);
+  piece(g, new THREE.PlaneGeometry(2 * reach - 3, 1.25).rotateY(Math.PI), banner, 0, 6.88, -1.42).castShadow = false;
 }
 
 // One-off monuments. Each is built from a few lit primitives beside (or across) the road.
@@ -583,7 +727,12 @@ const LANDMARKS = {
 // Everything that stands beside the road: plants, rocks, buildings, lamps, signs, people and landmarks.
 export function buildScenery(track) {
   const { theme } = track.def, rng = seeded(track.def.radius), n = track.count;
-  const pick = (maxOff, side = rng() < 0.5 ? -1 : 1) => track.spot(Math.floor(rng() * n), side, 6 + rng() ** 1.5 * maxOff);
+  // A random spot beside the road, never in the river under a bridge.
+  const pick = (maxOff, side = rng() < 0.5 ? -1 : 1) => {
+    let i = Math.floor(rng() * n);
+    while (track.gorge[i]) i = Math.floor(rng() * n);
+    return track.spot(i, side, 6 + rng() ** 1.5 * maxOff);
+  };
   plants(track, rng, pick);
   if (theme.rocks) {
     const rocks = [];
@@ -597,6 +746,9 @@ export function buildScenery(track) {
   if (theme.peaks) peaks(track, rng);
   if (theme.bazaars) bazaars(track);
   if (track.tunnel[1] > track.tunnel[0]) tunnel(track);
+  bridges(track);
+  for (const f of theme.flyovers ?? []) flyover(track, f);
+  (theme.footbridges ?? []).forEach((f, k) => footbridge(track, f, k));
   signs(track, rng);
   for (const [kind, f] of theme.landmarks ?? []) LANDMARKS[kind](track, f);
 }

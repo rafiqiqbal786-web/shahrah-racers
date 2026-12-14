@@ -233,6 +233,7 @@ export function drawHud(h, dots, hint) {
   $('hudMsg').className = h.warn ? 'warn' : h.big ? '' : 'note';
   $('hud').classList.toggle('boost', h.boost);
   $('hud').classList.toggle('draft', h.draft);
+  $('hud').classList.toggle('bend', h.bend);
   drawDial(h.rpm, h.nitro, h.boost, h.zone);
   drawMinimap(dots);
 }

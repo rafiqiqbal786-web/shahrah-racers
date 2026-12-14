@@ -117,7 +117,9 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 #steerZone { position: absolute; inset: 0; display: none; pointer-events: auto; touch-action: none; }
 .pedal { position: absolute; display: none; width: 52px; height: 52px; border-radius: 50%; background: rgba(16, 18, 22, .5); border: 1px solid var(--line); font: 600 14px Teko, sans-serif; touch-action: none; user-select: none; }
 #brakePad { left: 210px; bottom: 16px; }
-#handPad { left: 270px; bottom: 16px; }
+#handPad { left: 270px; bottom: 16px; color: var(--mango); }
+#hud.bend #handPad { border-color: var(--mango); animation: prompt .5s infinite alternate; }
+@keyframes prompt { to { background: rgba(242, 183, 5, .45); transform: scale(1.15); } }
 #gasPad { right: 300px; bottom: 16px; color: var(--green); }
 #hornPad { left: 240px; bottom: 76px; }
 #nitroPad { right: 242px; bottom: 16px; color: #37c8ff; }

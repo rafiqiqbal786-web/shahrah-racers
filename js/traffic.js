@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { box, wheel } from './car.js';
+import { box, wheel, contactShadow, lampGlow } from './car.js';
 
 export const TRAFFIC_KINDS = ['rickshaw', 'bus', 'truck', 'bike', 'van'];
 
@@ -8,6 +8,7 @@ const BODY = [0x1d7a3a, 0x1e5fb0, 0xc9a227, 0x8a1c1c, 0xe9e6dc, 0x3a3d44];
 const dark = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.5 });
 const steel = new THREE.MeshStandardMaterial({ color: 0x8d9198, roughness: 0.4, metalness: 0.8 });
 const skin = new THREE.MeshStandardMaterial({ color: 0xb98a62, roughness: 0.8 });
+const headGlow = lampGlow(0xfff0cc), tailGlow = lampGlow(0xff2a1a);
 
 function seededPick(seed) {
   let state = seed * 7919 + 13;
@@ -95,5 +96,16 @@ export function buildTraffic(kind, seed) {
   const group = new THREE.Group();
   group.userData = BUILDERS[kind](group, seededPick(seed));
   group.traverse((node) => { node.castShadow = node.isMesh; });
+  // Head and tail lamps that glow once the race switches them on in the dark.
+  const { len, wid } = group.userData, beams = new THREE.Group();
+  for (const side of [-1, 1]) for (const [material, z] of [[headGlow, len / 2], [tailGlow, -len / 2]]) {
+    if (kind === 'bike' && side > 0) continue;
+    const glow = new THREE.Sprite(material);
+    glow.position.set(kind === 'bike' ? 0 : side * wid * 0.36, 0.85, z);
+    beams.add(glow);
+  }
+  beams.visible = false;
+  group.userData.beams = beams;
+  group.add(contactShadow(wid, len), beams);
   return group;
 }

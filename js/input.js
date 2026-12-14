@@ -49,9 +49,14 @@ export function requestTilt() {
 
 const tiltActive = () => tilt !== null && save.steering === 'tilt';
 
-export function steeringHint() {
-  if (!matchMedia('(pointer: coarse)').matches) return '';
-  return tiltActive() ? 'Tilt to steer' : 'Touch left or right side to steer';
+const onPhone = () => matchMedia('(pointer: coarse)').matches;
+
+// How to drift, in the words of the controls the player has.
+export const driftHint = () => (onPhone() ? 'Hold DRIFT and steer to slide round the bend' : 'Hold SPACE and steer to slide round the bend');
+
+export function controlsHint() {
+  const steering = !onPhone() ? 'Steer with A D or the arrow keys' : tiltActive() ? 'Tilt to steer' : 'Touch left or right side to steer';
+  return `${steering} · ${driftHint()}`;
 }
 
 // A connected gamepad adds to everything. (With auto-accelerate on, the race treats the gas control as a second nitro button.)

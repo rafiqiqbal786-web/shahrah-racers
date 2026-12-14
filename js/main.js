@@ -3,7 +3,7 @@ import { CARS, DRIVERS, EVENTS, ACHIEVEMENTS, PHOTO_FILTERS, QUICK_PRIZE, DAILY_
 import { save, persist, buildOf, loadGhost, storeGhost } from './save.js';
 import { Garage } from './garage.js';
 import { Race } from './race.js';
-import { initInput, readInput, requestTilt, steeringHint } from './input.js';
+import { initInput, readInput, requestTilt, controlsHint, driftHint } from './input.js';
 import { startAudio, setVolume, setMusic, driveAudio, silence } from './audio.js';
 import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime } from './ui.js';
 
@@ -160,7 +160,7 @@ function frame(now) {
       race.update(dt, readInput());
       if (!reported) {
         const hud = race.hud();
-        drawHud(hud, dots(), race.state === 'countdown' ? steeringHint() : '');
+        drawHud(hud, dots(), config.mode === 'drag' ? '' : race.state === 'countdown' ? controlsHint() : hud.learn ? driftHint() : '');
         driveAudio(race.sound(hud.rpm));
         if (race.state === 'finished' && race.clock - race.player.finish > RESULTS_DELAY) report();
       }
