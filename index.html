@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Shahrah Racers is an original 3D car racing game played in the browser. Pick a driver and one of 28 detailed, customisable supercars, luxury cars and classics, then race rivals on roads inspired by Karachi, Shahrah-e-Faisal, Naran-Kaghan, Murree, Swat and the Khyber Pass, at dawn, day, sunset or night, in clear weather, rain, fog or snow. It has a career, daily challenges and tasks, free ride with police chases and roadblocks, a cockpit camera, leaderboards, a six-lane city highway with score-attack traffic runs, drag races, police pursuits, time trial with a ghost car, replays, photo mode, moving traffic and nitro. An arcade racer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.8.1">
+<link rel="stylesheet" href="style.css?v=0.9.0">
 </head>
 <body>
 <canvas id="stage"></canvas>
@@ -106,6 +106,7 @@
     <label>Speed units<select id="units"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
     <label>Camera<select id="view"></select></label>
     <label>Accelerator<select id="autoGas"><option value="1">Automatic</option><option value="0">Manual (W, ↑ or GAS pedal)</option></select></label>
+    <label>Steering help (the car follows the road; you choose the lane)<select id="assist"><option value="1">On</option><option value="0">Off</option></select></label>
     <label>Phone steering<select id="steering"><option value="tilt">Tilt the phone</option><option value="touch">Touch left / right</option></select></label>
     <label>Tilt sensitivity<select id="tilt"><option value="34">Low</option><option value="24">Normal</option><option value="16">High</option></select></label>
     <label>Vibration on impact<select id="vibrate"><option value="1">On</option><option value="0">Off</option></select></label>
@@ -124,6 +125,7 @@
     <tr><td>Reset to road</td><td>R</td></tr>
     <tr><td>Pause</td><td>Esc or P</td></tr>
   </table>
+  <p class="credit">Car models "Hypercar", "Endurance", "80s Wedge" and "Rally-Raid" by drcollect (<a href="https://github.com/drcollect/collect-cars" target="_blank" rel="noopener">Collect Cars</a>), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, simplified and repainted for this game.</p>
 </section>
 
 <section id="hud" hidden>
@@ -201,7 +203,7 @@
 
 <script type="module">
   // Before the game starts, ask the server whether any of its files changed, so a phone never runs old cached copies.
-  const FILES = ['js/audio.js', 'js/car.js', 'js/data.js', 'js/effects.js', 'js/garage.js', 'js/boards.js', 'js/daily.js', 'js/input.js', 'js/kit.js', 'js/lens.js', 'js/main.js', 'js/post.js', 'js/race.js', 'js/replay.js', 'js/save.js', 'js/screen.js', 'js/scenery.js', 'js/sky.js', 'js/track.js', 'js/traffic.js', 'js/ui.js', 'js/wraps.js'];
+  const FILES = ['js/audio.js', 'js/car.js', 'js/data.js', 'js/effects.js', 'js/garage.js', 'js/boards.js', 'js/daily.js', 'js/input.js', 'js/kit.js', 'js/lens.js', 'js/main.js', 'js/models.js', 'js/post.js', 'js/race.js', 'js/replay.js', 'js/save.js', 'js/screen.js', 'js/scenery.js', 'js/sky.js', 'js/track.js', 'js/traffic.js', 'js/ui.js', 'js/wraps.js'];
   await Promise.allSettled(FILES.map((file) => fetch(file, { cache: 'no-cache' })));
   import('./js/main.js');
 </script>

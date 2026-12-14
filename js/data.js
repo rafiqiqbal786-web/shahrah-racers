@@ -49,30 +49,31 @@ export const PLATE_STYLES = [['White', '#f1efe6', '#16171a'], ['Yellow', '#f2c21
   .map(([name, ...inks]) => ({ name, inks }));
 
 // Every customisation slot: key in a car's build, garage tab, label, and its choices (names or a colour list).
+// fitted: a part made for the code-built bodies; cars with a real 3D model do not offer it.
 export const BUILD_OPTIONS = [
   { key: 'paint', tab: 'Paint', label: 'Body colour', colors: COLORS },
   { key: 'finish', tab: 'Paint', label: 'Finish', choices: FINISHES.map((f) => f.name) },
-  { key: 'livery', tab: 'Paint', label: 'Livery', choices: ['None', 'Centre stripe', 'Two-tone lower', 'Stripe + two-tone', 'Contrast roof'] },
+  { key: 'livery', fitted: true, tab: 'Paint', label: 'Livery', choices: ['None', 'Centre stripe', 'Two-tone lower', 'Stripe + two-tone', 'Contrast roof'] },
   { key: 'second', tab: 'Paint', label: 'Second colour', colors: COLORS },
   { key: 'wrap', tab: 'Paint', label: 'Wrap (uses the second colour)', choices: WRAPS },
-  { key: 'front', tab: 'Body', label: 'Front bumper', choices: ['Stock', 'Sport splitter', 'Race splitter + canards'] },
-  { key: 'skirts', tab: 'Body', label: 'Side skirts', choices: ['Stock', 'Sport', 'Carbon blades'] },
-  { key: 'rear', tab: 'Body', label: 'Rear bumper', choices: ['Stock', 'Sport diffuser', 'Race diffuser'] },
-  { key: 'wing', tab: 'Body', label: 'Spoiler', choices: ['None', 'Lip', 'Ducktail', 'Sport wing', 'GT wing', 'Big country wing'] },
-  { key: 'hood', tab: 'Body', label: 'Bonnet', choices: ['Stock', 'Vented', 'Scoop', 'Carbon'] },
-  { key: 'roof', tab: 'Body', label: 'Roof', choices: ['Body colour', 'Carbon black', 'Glass'] },
-  { key: 'fenders', tab: 'Body', label: 'Fenders', choices: ['Stock', 'Wide arches'] },
-  { key: 'exhaust', tab: 'Body', label: 'Exhaust', choices: ['Twin', 'Quad', 'Centre twin'] },
-  { key: 'ride', tab: 'Body', label: 'Ride height', choices: ['Stock', 'Lowered', 'Slammed'] },
-  { key: 'rims', tab: 'Wheels', label: 'Rims', choices: RIMS.map((r) => r.name) },
+  { key: 'front', fitted: true, tab: 'Body', label: 'Front bumper', choices: ['Stock', 'Sport splitter', 'Race splitter + canards'] },
+  { key: 'skirts', fitted: true, tab: 'Body', label: 'Side skirts', choices: ['Stock', 'Sport', 'Carbon blades'] },
+  { key: 'rear', fitted: true, tab: 'Body', label: 'Rear bumper', choices: ['Stock', 'Sport diffuser', 'Race diffuser'] },
+  { key: 'wing', fitted: true, tab: 'Body', label: 'Spoiler', choices: ['None', 'Lip', 'Ducktail', 'Sport wing', 'GT wing', 'Big country wing'] },
+  { key: 'hood', fitted: true, tab: 'Body', label: 'Bonnet', choices: ['Stock', 'Vented', 'Scoop', 'Carbon'] },
+  { key: 'roof', fitted: true, tab: 'Body', label: 'Roof', choices: ['Body colour', 'Carbon black', 'Glass'] },
+  { key: 'fenders', fitted: true, tab: 'Body', label: 'Fenders', choices: ['Stock', 'Wide arches'] },
+  { key: 'exhaust', fitted: true, tab: 'Body', label: 'Exhaust', choices: ['Twin', 'Quad', 'Centre twin'] },
+  { key: 'ride', fitted: true, tab: 'Body', label: 'Ride height', choices: ['Stock', 'Lowered', 'Slammed'] },
+  { key: 'rims', fitted: true, tab: 'Wheels', label: 'Rims', choices: RIMS.map((r) => r.name) },
   { key: 'rimColor', tab: 'Wheels', label: 'Rim colour', colors: RIM_COLORS },
-  { key: 'caliper', tab: 'Wheels', label: 'Brake calipers', colors: CALIPER_COLORS },
-  { key: 'tyres', tab: 'Wheels', label: 'Tyre lettering', choices: ['Plain', 'White letters'] },
+  { key: 'caliper', fitted: true, tab: 'Wheels', label: 'Brake calipers', colors: CALIPER_COLORS },
+  { key: 'tyres', fitted: true, tab: 'Wheels', label: 'Tyre lettering', choices: ['Plain', 'White letters'] },
   { key: 'lamps', tab: 'Lights', label: 'Headlight colour', colors: LAMP_COLORS },
   { key: 'tint', tab: 'Lights', label: 'Window tint', colors: TINTS },
   { key: 'glow', tab: 'Lights', label: 'Underglow neon', colors: GLOW_COLORS },
   { key: 'flame', tab: 'Lights', label: 'Nitro flame', colors: NITRO_FLAMES },
-  { key: 'plateStyle', tab: 'Lights', label: 'Number plate', choices: PLATE_STYLES.map((p) => p.name) },
+  { key: 'plateStyle', fitted: true, tab: 'Lights', label: 'Number plate', choices: PLATE_STYLES.map((p) => p.name) },
   { key: 'engine', tab: 'Tune', label: 'Engine', choices: ['Stock', 'Street', 'Sport', 'Race'] },
   { key: 'turbo', tab: 'Tune', label: 'Turbo', choices: ['Stock', 'Street', 'Sport', 'Race'] },
   { key: 'tyreGrip', tab: 'Tune', label: 'Tyres', choices: ['Stock', 'Street', 'Sport', 'Race'] },
@@ -124,7 +125,9 @@ const ENGINE_OF = {
   sultangt: 'v12', sultans: 'v8', nawab: 'v12', badshah: 'v12', qila: 'v12', urano: 'v8t', pahar: 'v8', shaheen: 'v8t', shaheen12: 'v12', toofan: 'v12', cheetah: 'v8t', halqa: 'v10',
   bijli: 'ev', burraq: 'w16', burraqj: 'v8t', uqab: 'v12',
 };
-const car = (id, name, cls, blurb, top, accel, grip, nitro, plate, voice, shape, look = {}) => ({ id, name, class: cls, blurb, top, accel, grip, nitro, plate, voice, engine: ENGINE_OF[id], shape, look });
+// Cars with a real 3D model (models.js); the rest are built in code from their shape.
+const MODEL_OF = { burraq: 'hypercar', bijli: 'hypercar', uqab: 'endurance', burraqj: 'endurance', toofan: 'wedge', shaheen: 'wedge', pahar: 'rally', urano: 'rally' };
+const car = (id, name, cls, blurb, top, accel, grip, nitro, plate, voice, shape, look = {}) => ({ id, name, class: cls, blurb, top, accel, grip, nitro, plate, voice, engine: ENGINE_OF[id], model: MODEL_OF[id], shape, look });
 export const CARS = [
   car('saif', "Saif GT '89", 'Classic', 'Boxy 80s street sedan, rebuilt and turbocharged.', 300, 9, 25, 2.4, 'KHI 1989', 0.95,
     { bow: 0.07, L: 4.2, W: 1.66, H: 1.36, hood: 0.27, deck: 0.2, rakeF: 1.1, rakeR: 0.8, nose: 0.1, belt: 0.88, wheel: 0.3, grille: 'bar', lamps: 'box', rear: 'box' }, { wing: 1, paint: 0 }),
@@ -405,7 +408,7 @@ export const ACHIEVEMENTS = [
 export const PHOTO_FILTERS = [['Natural', 'none'], ['Warm', 'sepia(0.35) saturate(1.3)'], ['Vivid', 'saturate(1.6) contrast(1.1)'], ['Cool', 'hue-rotate(-12deg) saturate(1.1) brightness(1.05)'], ['Noir', 'grayscale(1) contrast(1.2)']];
 
 // Shown on the title screen; raise it with every release (and the ?v= on the style sheet link in index.html).
-export const VERSION = '0.8.1';
+export const VERSION = '0.9.0';
 export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper', 'Cockpit'];
 export const POLICE_CAR = 'bavarm';
 

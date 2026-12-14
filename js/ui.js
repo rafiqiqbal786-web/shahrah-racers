@@ -72,7 +72,7 @@ function renderGarage() {
   $('carStats').innerHTML = STATS.map(([label, key, max, unit]) =>
     `<span>${label}</span><div class="bar"><i style="width:${(stats[key] / max) * 100}%"></i></div><span>${Math.round(stats[key] * 10) / 10}${unit}</span>`).join('');
   $('buildTabs').innerHTML = BUILD_TABS.map((tab) => `<button data-tab="${tab}" class="${tab === buildTab ? 'on' : ''}">${tab}</button>`).join('');
-  $('buildOptions').innerHTML = BUILD_OPTIONS.filter((option) => option.tab === buildTab).map((option) => `
+  $('buildOptions').innerHTML = BUILD_OPTIONS.filter((option) => option.tab === buildTab && !(option.fitted && car.model)).map((option) => `
     <div><span>${option.label}</span><div class="${option.colors ? 'swatches' : 'chips'}">${(option.colors ?? option.choices).map((choice, k) => option.colors
       ? `<button data-opt="${option.key}" data-val="${k}" class="${build[option.key] === k ? 'on' : ''}" style="background:${k || choice.hex ? css(choice.hex) : 'none'}" aria-label="${choice.name}" title="${choice.name}"></button>`
       : `<button data-opt="${option.key}" data-val="${k}" class="${build[option.key] === k ? 'on' : ''}">${choice}</button>`).join('')}</div></div>`).join('');
@@ -129,7 +129,7 @@ export function initUI(callbacks) {
   boards.track.onchange = boards.board.onchange = renderBoards;
   $('view').innerHTML = CAMERAS.map((name, k) => `<option value="${k}">${name}</option>`).join('');
   for (const id of ['volume', 'music', 'quality', 'units', 'view', 'steering', 'tilt']) $(id).value = save[id];
-  for (const id of ['autoGas', 'vibrate', 'mirror']) $(id).value = save[id] ? '1' : '0';
+  for (const id of ['autoGas', 'assist', 'vibrate', 'mirror']) $(id).value = save[id] ? '1' : '0';
   $('version').textContent = VERSION;
   $('plateText').value = save.plate;
   $('plateText').oninput = (event) => { save.plate = event.target.value.toUpperCase(); persist(); renderGarage(); };
@@ -165,7 +165,7 @@ export function initUI(callbacks) {
   const setting = (id, read) => { $(id).onchange = $(id).oninput = (event) => { save[id] = read(event.target.value); persist(); hooks.settings(); }; };
   for (const id of ['volume', 'music', 'view', 'tilt']) setting(id, Number);
   for (const id of ['quality', 'units', 'steering']) setting(id, String);
-  for (const id of ['autoGas', 'vibrate', 'mirror']) setting(id, (value) => value === '1');
+  for (const id of ['autoGas', 'assist', 'vibrate', 'mirror']) setting(id, (value) => value === '1');
   $('pauseBtn').onclick = () => hooks.pause();
   $('resumeBtn').onclick = () => hooks.pause();
   $('restartBtn').onclick = $('resRetry').onclick = () => hooks.restart();

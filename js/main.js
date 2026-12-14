@@ -11,6 +11,7 @@ import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime
 import { BOARDS, record } from './boards.js';
 import { bankTasks } from './daily.js';
 import { drawLens } from './lens.js';
+import { loadModels } from './models.js';
 
 // Pixels drawn per screen point. Every level stays above 1 on a phone screen so the picture is never blurry;
 // the lower levels save their time on shadows and glow instead.
@@ -80,7 +81,7 @@ function start(next) {
   config = next;
   const car = byId(CARS, save.car);
   ghost = config.mode === 'trial' ? loadGhost(config.track) : null;
-  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), { shadowSize: SHADOW_SIZE[save.quality], autoGas: save.autoGas, vibrate: save.vibrate, mirror: save.mirror, view: save.view, ghost, launch: start });
+  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), { shadowSize: SHADOW_SIZE[save.quality], autoGas: save.autoGas, assist: save.assist, vibrate: save.vibrate, mirror: save.mirror, view: save.view, ghost, launch: start });
   setMinimap(race.track);
   paused = reported = false;
   document.body.classList.toggle('drag', config.mode === 'drag');
@@ -230,6 +231,7 @@ function frame(now) {
 }
 
 initInput((action) => (action === 'pause' ? togglePause() : race?.action(action)));
+await loadModels();
 initUI({
   showCar: (car, build) => garage.show(car, build),
   start,

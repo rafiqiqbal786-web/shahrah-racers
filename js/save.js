@@ -6,7 +6,7 @@ const DEFAULTS = {
   credits: 0, xp: 0, car: 'shaheen', builds: {}, driver: 'zaryab', stars: {}, bestLap: {},
   stats: { events: 0, wins: 0, topSpeed: 0, nearMisses: 0, drift: 0, takedowns: 0, escapes: 0, distance: 0, stars: 0, perfectStarts: 0, draft: 0, weather: 0, dragWins: 0, photos: 0, dailies: 0, bestScore: 0, bestCombo: 0, bestStreak: 0 },
   daily: { date: '', stars: 0 }, tasks: { date: '', tally: {}, paid: [], cleared: '', streak: 0 }, boards: {}, plate: '', mirror: false,
-  volume: 0.6, music: 0.3, quality: 'high', steering: 'tilt', tilt: 24, units: 'kmh', autoGas: true, view: 0, vibrate: true, sharp: true,
+  volume: 0.6, music: 0.3, quality: 'high', steering: 'tilt', tilt: 24, units: 'kmh', autoGas: true, assist: true, view: 0, vibrate: true, sharp: true,
 };
 
 function load() {
