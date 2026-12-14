@@ -12,11 +12,13 @@ import { BOARDS, record } from './boards.js';
 import { bankTasks } from './daily.js';
 import { drawLens } from './lens.js';
 
-const QUALITY = { low: 0.6, medium: 1, high: Math.min(devicePixelRatio, 2) };
-const SHADOW_SIZE = { low: 1024, medium: 2048, high: 4096 };
+// Pixels drawn per screen point. Every level stays above 1 on a phone screen so the picture is never blurry;
+// the lower levels save their time on shadows and glow instead.
+const QUALITY = { low: Math.min(devicePixelRatio, 1.25), medium: Math.min(devicePixelRatio, 1.6), high: Math.min(devicePixelRatio, 2) };
+const SHADOW_SIZE = { low: 512, medium: 1024, high: 2048 };
 const RESULTS_DELAY = 2.5;
 // Phones that cannot hold SMOOTH_FPS over PROBE seconds of racing are stepped down one graphics level.
-const SMOOTH_FPS = 40, PROBE = 4, STEP_DOWN = { high: 'medium', medium: 'low' };
+const SMOOTH_FPS = 30, PROBE = 6, STEP_DOWN = { high: 'medium', medium: 'low' };
 const MIRROR = { top: 112, left: 0.35, width: 0.3, aspect: 3.2 };
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('stage'), antialias: true, powerPreference: 'high-performance' });

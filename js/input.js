@@ -12,6 +12,8 @@ const DEAD_ZONE = 0.12;
 
 const held = new Set(), touches = new Map();
 let tilt = null;
+// TILT_REST: share of the tilt range around level that counts as straight ahead.
+const TILT_REST = 0.03, TILT_CURVE = 1.35, TILT_FOLLOW = 0.4;
 
 // The phone is held like a steering wheel, so gravity lies mostly along one screen axis and swings toward the
 // other as the wheel turns. Measuring that swing against the dominant axis gives the same direction whichever
@@ -20,7 +22,11 @@ function onMotion(event) {
   const g = event.accelerationIncludingGravity;
   if (g?.x == null) return;
   const swing = Math.abs(g.x) > Math.abs(g.y) ? Math.sign(g.x) * g.y : -Math.sign(g.y) * g.x;
-  tilt = Math.max(-1, Math.min(1, swing / 9.81 / Math.sin((save.tilt * Math.PI) / 180)));
+  const lean = Math.max(-1, Math.min(1, swing / 9.81 / Math.sin((save.tilt * Math.PI) / 180)));
+  // Fine near the middle, full lock at the full angle: small hand movements hold a line instead of twitching the car.
+  const wheel = Math.sign(lean) * Math.max(0, (Math.abs(lean) - TILT_REST) / (1 - TILT_REST)) ** TILT_CURVE;
+  // The motion sensor is noisy, so each reading only moves the wheel part of the way.
+  tilt = (tilt ?? wheel) + (wheel - (tilt ?? wheel)) * TILT_FOLLOW;
 }
 
 export function initInput(onAction) {

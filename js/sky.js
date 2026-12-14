@@ -18,10 +18,12 @@ export function skyDome(top, horizon, sunDir, glow) {
   return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
 }
 
-// Reflection/ambient map baked from the whole sky (dome, sun and clouds), so paint, glass and wet roads reflect it.
-export function environment(renderer, sky) {
-  const scene = new THREE.Scene();
-  scene.add(sky.clone());
+// Reflection/ambient map baked from the whole sky (dome, sun and clouds) over a plain of the land's colour, so paint,
+// glass and wet roads reflect bright sky above a darker ground with a horizon between them, as real cars do.
+export function environment(renderer, sky, ground) {
+  const scene = new THREE.Scene(), land = new THREE.Mesh(new THREE.CircleGeometry(RADIUS, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ground }));
+  land.position.y = -RADIUS * 0.012;
+  scene.add(sky.clone(), land);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const texture = pmrem.fromScene(scene, 0, 1, RADIUS * 1.2).texture;
   pmrem.dispose();

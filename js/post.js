@@ -24,7 +24,7 @@ const SHADERS = {
       vec2 away = vUv - vec2(0.5, 0.46);
       float edge = dot(away, away);
       vec3 c = vec3(0.0);
-      for (int k = 0; k < 5; k++) c += texture2D(map, vUv - away * rush * edge * 0.09 * float(k)).rgb;
+      for (int k = 0; k < 5; k++) c += texture2D(map, vUv - away * rush * edge * 0.025 * float(k)).rgb;
       c *= 0.2;
       c.r = mix(c.r, texture2D(map, vUv - away * 0.004 * boost).r, 0.5 * boost);
       c += texture2D(glow, vUv).rgb * ${STRENGTH};
