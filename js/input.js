@@ -1,6 +1,7 @@
 // Driving input. By default the car accelerates by itself, so the driver only steers, brakes and uses nitro.
 // Steering comes from the keyboard, from tilting the phone, or from touching the left/right half of the screen.
 import { save } from './save.js';
+import { across } from './screen.js';
 
 const HOLD = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'brake', ArrowDown: 'brake',
@@ -38,7 +39,7 @@ export function initInput(onAction) {
   }
   for (const button of document.querySelectorAll('[data-tap]')) button.addEventListener('pointerdown', () => onAction(button.dataset.tap));
   const zone = document.getElementById('steerZone');
-  zone.addEventListener('pointerdown', (event) => { touches.set(event.pointerId, event.clientX < innerWidth / 2 ? -1 : 1); zone.setPointerCapture(event.pointerId); });
+  zone.addEventListener('pointerdown', (event) => { touches.set(event.pointerId, across(event) < 0.5 ? -1 : 1); zone.setPointerCapture(event.pointerId); });
   for (const type of ['pointerup', 'pointercancel']) zone.addEventListener(type, (event) => touches.delete(event.pointerId));
 }
 
@@ -52,7 +53,7 @@ const tiltActive = () => tilt !== null && save.steering === 'tilt';
 const onPhone = () => matchMedia('(pointer: coarse)').matches;
 
 // On a phone the game goes full screen and pins the screen sideways, so tilting to steer cannot flip it upright.
-// Browsers only allow this from a tap; where it is not allowed (iPhones) the "turn your phone" notice covers it.
+// Browsers only allow this from a tap; until then, and where it is not allowed (iPhones), screen.js turns the page.
 export function lockLandscape() {
   if (!onPhone() || document.fullscreenElement) return;
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});

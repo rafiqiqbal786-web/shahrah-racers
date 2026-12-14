@@ -1,4 +1,4 @@
-import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, TIMES, WEATHERS, CHAPTERS, EVENTS, MODES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, ACHIEVEMENTS, CAMERAS, DAILY_BONUS,
+import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, TIMES, WEATHERS, CHAPTERS, EVENTS, MODES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, ACHIEVEMENTS, CAMERAS, DAILY_BONUS, VERSION,
   tunedStats, rating, eventPrize, customEvent, dailyEvent, weatherChoices, levelOf, byId } from './data.js';
 import { save, persist, buildOf } from './save.js';
 
@@ -112,6 +112,7 @@ export function initUI(callbacks) {
   $('view').innerHTML = CAMERAS.map((name, k) => `<option value="${k}">${name}</option>`).join('');
   for (const id of ['volume', 'music', 'quality', 'units', 'view', 'steering', 'tilt']) $(id).value = save[id];
   for (const id of ['autoGas', 'vibrate', 'mirror']) $(id).value = save[id] ? '1' : '0';
+  $('version').textContent = VERSION;
   $('plateText').value = save.plate;
   $('plateText').oninput = (event) => { save.plate = event.target.value.toUpperCase(); persist(); renderGarage(); };
   $('photoZoom').oninput = (event) => hooks.photoZoom(Number(event.target.value));

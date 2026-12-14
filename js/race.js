@@ -14,7 +14,9 @@ const TRAFFIC_PAINT = [21, 22, 24, 19, 10];
 const NEAR_MISS_BONUS = 0.6, PICKUP_BONUS = 1, PICKUPS = 6, PICKUP_REST = 8;
 const DRAFT_RANGE = 28, CHECKPOINTS = 8, TRAPS = [0.15, 0.4, 0.65, 0.9], KNOCKOUT_EVERY = 22, STUN = 2.5, MAX_COPS = 6, WRECK_TIME = 2.2;
 const VIEWS = ['chase', 'far', 'hood', 'bumper'];
-const HORN_RANGE = 70, GHOST_STEP = 0.1, SLIDE = 9;
+const HORN_RANGE = 70, GHOST_STEP = 0.1, SLIDE = 14;
+// How quickly the front wheels follow the controls, and the chase camera follows the car (per second).
+const STEER_RATE = 18, CAMERA_RATE = 9;
 // Score: share of top speed above which driving flat out pays points, and the points per metre it pays.
 const FLAT_OUT = 0.85, FLAT_OUT_PAY = 0.2;
 // Brightness of tail lamps: lamps off, lamps on, braking.
@@ -57,7 +59,7 @@ export class Race {
     this.effects = new Effects(weather.fall, weather.wet === 1);
     this.scene.add(this.track.group, this.effects.group);
     this.track.sun.shadow.mapSize.setScalar(options.shadowSize);
-    this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.4, 12000);
+    this.camera = new THREE.PerspectiveCamera(62, renderer.domElement.width / renderer.domElement.height, 0.4, 12000);
     this.mirror = options.mirror ? new THREE.PerspectiveCamera(48, 3.2, 0.4, 4000) : null;
     this.rear = null;
 
@@ -306,7 +308,7 @@ export class Race {
 
   drivePlayer(dt, input) {
     const p = this.player, track = this.track;
-    p.steer += (input.steer - p.steer) * Math.min(1, dt * 8);
+    p.steer += (input.steer - p.steer) * Math.min(1, dt * STEER_RATE);
     const speed = Math.abs(p.v), turning = Math.abs(p.steer) > 0.2;
     p.offRoad = Math.abs(p.lat) > track.halfWidth;
     // A drift starts with the handbrake while steering at speed. It lasts while the handbrake is held or the wheel
@@ -757,7 +759,7 @@ export class Race {
     } else {
       const far = this.view === 'far';
       // In a slide the camera stays behind the direction of travel, so the car is seen turned across the road.
-      this.camH += wrapAngle(mesh.rotation.y - p.slipAngle * p.loose * 0.75 - this.camH) * Math.min(1, dt * 6);
+      this.camH += wrapAngle(mesh.rotation.y - p.slipAngle * p.loose * 0.75 - this.camH) * Math.min(1, dt * CAMERA_RATE);
       const heading = this.camH + this.orbit + behind, sin = Math.sin(heading), cos = Math.cos(heading), back = (far ? 9.5 : 6.4) + frac * 1.6;
       camera.position.set(mesh.position.x - sin * back, mesh.position.y + (far ? 3.6 : 2.5), mesh.position.z - cos * back);
       aim.set(mesh.position.x + sin * 8, mesh.position.y + 1.1, mesh.position.z + cos * 8);

@@ -3,7 +3,8 @@
   --line: rgba(244, 239, 228, .16); --mango: #f2b705; --green: #0b9a5c; --red: #d8243c;
 }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 500 17px/1.35 Rajdhani, system-ui, sans-serif; }
+html { height: 100%; overflow: hidden; background: var(--bg); }
+body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 500 17px/1.35 Rajdhani, system-ui, sans-serif; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 [hidden] { display: none !important; }
 h1, h2, h3, .btn, .tabs button, #hud { font-family: Teko, Rajdhani, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
@@ -12,7 +13,7 @@ button, select, input { font: inherit; color: inherit; }
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 22px; padding: 24px; overflow-y: auto;
   background: linear-gradient(90deg, rgba(10, 11, 14, .93), rgba(10, 11, 14, .55)); }
 .screen.clear { background: none; justify-content: safe flex-end; pointer-events: none; }
-@media (orientation: landscape) { .screen.clear { align-items: flex-end; justify-content: safe center; padding-top: 60px; } }
+.wide .screen.clear { align-items: flex-end; justify-content: safe center; padding-top: 60px; }
 .screen.clear > * { pointer-events: auto; }
 .screen.dim { background: rgba(8, 9, 12, .78); }
 .screen header { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px; padding: 16px 22px; }
@@ -150,37 +151,36 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 .form b { color: var(--ink); }
 .garage-panel .stack.row { position: sticky; bottom: -12px; background: #101216; padding: 6px 0; }
 
-@media (orientation: portrait) { .garage-panel { max-height: 56vh; } }
-@media (max-height: 520px) {
-  body { font-size: 14px; }
-  .screen { gap: 10px; padding: 12px; }
-  .screen header { position: static; padding: 0; align-self: stretch; }
-  h2 { font-size: 24px; }
-  h3, .card h3 { font-size: 20px; }
-  .btn { font-size: 20px; padding: 5px 20px 3px; }
-  .cards, .tabs { margin-top: 0; }
-  .card { padding: 8px 10px; }
-  .avatar { display: none; }
-  .screen.clear { padding-top: 34px; }
-  .garage-panel { padding: 6px 12px; gap: 5px; width: min(350px, 100%); }
-  .garage-panel .tabs button { font-size: 16px; padding: 3px 9px 1px; }
-  .arrow { width: 34px; height: 34px; font-size: 22px; }
-  .stats { display: none; }
-  .options > div { grid-template-columns: 1fr; gap: 2px; }
-  .carnav p { display: none; }
-  .keys { display: none; }
-  .hud-br { transform: scale(.62); transform-origin: bottom right; }
-  .hud-bl { width: 150px; bottom: 10px; font-size: 12px; }
-  #hudTower { font-size: 12px; width: 130px; }
-  #hudPos { font-size: 30px; }
-  #hudScore { font-size: 36px; }
-  #hudComboX { font-size: 40px; }
-  #hudPlace { font-size: 20px; }
-  #minimap { width: 100px; height: 100px; }
-  #nitroPad { right: 190px; }
-  #gasPad { right: 248px; }
-  #pauseBtn { top: 120px; }
-}
+body:not(.wide) .garage-panel { max-height: 56%; }
+/* Short screens (phones in landscape): everything is packed tighter. */
+body.compact { font-size: 14px; }
+.compact .screen { gap: 10px; padding: 12px; }
+.compact .screen header { position: static; padding: 0; align-self: stretch; }
+.compact h2 { font-size: 24px; }
+.compact h3, .compact .card h3 { font-size: 20px; }
+.compact .btn { font-size: 20px; padding: 5px 20px 3px; }
+.compact .cards, .compact .tabs { margin-top: 0; }
+.compact .card { padding: 8px 10px; }
+.compact .avatar { display: none; }
+.compact .screen.clear { padding-top: 34px; }
+.compact .garage-panel { padding: 6px 12px; gap: 5px; width: min(350px, 100%); }
+.compact .garage-panel .tabs button { font-size: 16px; padding: 3px 9px 1px; }
+.compact .arrow { width: 34px; height: 34px; font-size: 22px; }
+.compact .stats { display: none; }
+.compact .options > div { grid-template-columns: 1fr; gap: 2px; }
+.compact .carnav p { display: none; }
+.compact .keys { display: none; }
+.compact .hud-br { transform: scale(.62); transform-origin: bottom right; }
+.compact .hud-bl { width: 150px; bottom: 10px; font-size: 12px; }
+.compact #hudTower { font-size: 12px; width: 130px; }
+.compact #hudPos { font-size: 30px; }
+.compact #hudScore { font-size: 36px; }
+.compact #hudComboX { font-size: 40px; }
+.compact #hudPlace { font-size: 20px; }
+.compact #minimap { width: 100px; height: 100px; }
+.compact #nitroPad { right: 190px; }
+.compact #gasPad { right: 248px; }
+.compact #pauseBtn { top: 120px; }
 
 /* Rear-view mirror frame (the picture is drawn by the renderer), photo mode and replay bars */
 #mirrorFrame { position: absolute; top: 112px; left: 35%; width: 30%; aspect-ratio: 3.2; border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 2px rgba(8, 9, 12, .6); }
@@ -190,9 +190,5 @@ h3 { font-size: 30px; font-weight: 600; line-height: 1; }
 .plate { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .plate input { width: 9em; padding: 4px 8px; background: #f1efe6; color: #16171a; border: 2px solid #16171a; font: 700 16px Rajdhani, sans-serif; text-align: center; text-transform: uppercase; }
 
-/* Phones held upright: a notice asking to turn the phone, shown over everything. */
-#turn { display: none; position: fixed; inset: 0; z-index: 10; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px; text-align: center; background: var(--bg); pointer-events: none; }
-#turn b { font-size: 90px; line-height: 1; color: var(--mango); }
-#turn p { font: 600 34px Teko, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
-#turn small { color: var(--mute); }
-@media (pointer: coarse) and (orientation: portrait) { #turn { display: flex; } }
+/* A phone held upright: the whole page is turned on its side so the game is always in landscape (sized in screen.js). */
+body.turned { position: fixed; top: 0; left: 100%; transform-origin: 0 0; transform: rotate(90deg); }
