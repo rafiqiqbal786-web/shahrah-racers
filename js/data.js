@@ -38,7 +38,15 @@ export const RIMS = [
   { name: 'Turbine', spokes: 12, width: 0.04, dish: true },
   { name: 'Deep Dish', spokes: 8, width: 0.05, dish: true },
   { name: 'Seven Split', spokes: 7, width: 0.03, twin: true },
+  { name: 'Tri Blade', spokes: 3, width: 0.11 },
+  { name: 'Fifteen Fin', spokes: 15, width: 0.022 },
+  { name: 'Aero Disc', spokes: 20, width: 0.03, dish: true },
+  { name: 'Twin Six', spokes: 6, width: 0.03, twin: true },
 ];
+export const WRAPS = ['None', 'Flames', 'Tiger', 'Camo', 'Checker', 'Truck art', 'Honeycomb', 'Speed lines'];
+// Number plates: [background, lettering].
+export const PLATE_STYLES = [['White', '#f1efe6', '#16171a'], ['Yellow', '#f2c21a', '#16171a'], ['Black', '#111214', '#f1efe6'], ['Green', '#0b6b3a', '#f4f1e6'], ['Blue', '#123a8c', '#f4f1e6']]
+  .map(([name, ...inks]) => ({ name, inks }));
 
 // Every customisation slot: key in a car's build, garage tab, label, and its choices (names or a colour list).
 export const BUILD_OPTIONS = [
@@ -46,6 +54,7 @@ export const BUILD_OPTIONS = [
   { key: 'finish', tab: 'Paint', label: 'Finish', choices: FINISHES.map((f) => f.name) },
   { key: 'livery', tab: 'Paint', label: 'Livery', choices: ['None', 'Centre stripe', 'Two-tone lower', 'Stripe + two-tone', 'Contrast roof'] },
   { key: 'second', tab: 'Paint', label: 'Second colour', colors: COLORS },
+  { key: 'wrap', tab: 'Paint', label: 'Wrap (uses the second colour)', choices: WRAPS },
   { key: 'front', tab: 'Body', label: 'Front bumper', choices: ['Stock', 'Sport splitter', 'Race splitter + canards'] },
   { key: 'skirts', tab: 'Body', label: 'Side skirts', choices: ['Stock', 'Sport', 'Carbon blades'] },
   { key: 'rear', tab: 'Body', label: 'Rear bumper', choices: ['Stock', 'Sport diffuser', 'Race diffuser'] },
@@ -63,6 +72,7 @@ export const BUILD_OPTIONS = [
   { key: 'tint', tab: 'Lights', label: 'Window tint', colors: TINTS },
   { key: 'glow', tab: 'Lights', label: 'Underglow neon', colors: GLOW_COLORS },
   { key: 'flame', tab: 'Lights', label: 'Nitro flame', colors: NITRO_FLAMES },
+  { key: 'plateStyle', tab: 'Lights', label: 'Number plate', choices: PLATE_STYLES.map((p) => p.name) },
   { key: 'engine', tab: 'Tune', label: 'Engine', choices: ['Stock', 'Street', 'Sport', 'Race'] },
   { key: 'turbo', tab: 'Tune', label: 'Turbo', choices: ['Stock', 'Street', 'Sport', 'Race'] },
   { key: 'tyreGrip', tab: 'Tune', label: 'Tyres', choices: ['Stock', 'Street', 'Sport', 'Race'] },
@@ -93,14 +103,33 @@ export const CLASSES = ['Classic', 'Sport', 'Luxury', 'SUV', 'Supercar', 'Hyperc
 // top: km/h, accel: m/s² at standstill, grip: cornering m/s², nitro: seconds of boost. voice: engine pitch.
 // shape (defaults in car.js): L/W/H metres, hood and deck as fractions of length, rake of front and rear glass,
 // nose: metres the bonnet drops to the front edge, belt: window-line height, ride: ground clearance,
-// wheel: wheel radius, tail: deck height against the belt, haunch: extra rear width, mid: engine behind the seats.
+// wheel: wheel radius, tail: deck height against the belt, haunch: extra rear width, mid: engine behind the seats,
+// bow: metres the corners of the nose sweep back (the tail half as much).
 // look: the factory build, overriding the default build below.
-const car = (id, name, cls, blurb, top, accel, grip, nitro, plate, voice, shape, look = {}) => ({ id, name, class: cls, blurb, top, accel, grip, nitro, plate, voice, shape, look });
+// Engine characters for the sound: voices are [wave, pitch ratio, level] (up to four), lump: how unevenly it fires (0..1),
+// turbo: level of the whistle and blow-off hiss, pops: chance of exhaust crackle when lifting off or changing up.
+export const ENGINES = {
+  four: { name: 'Turbo four', voices: [['sawtooth', 1, 1], ['square', 2, 0.35], ['sawtooth', 0.5, 0.3]], lump: 0.15, turbo: 0.9, pops: 0.7 },
+  six: { name: 'Straight six', voices: [['sawtooth', 1, 1], ['sawtooth', 1.5, 0.5], ['triangle', 3, 0.4]], lump: 0.05, turbo: 0.5, pops: 0.4 },
+  flat6: { name: 'Flat six', voices: [['sawtooth', 1, 1], ['square', 1.5, 0.45], ['sawtooth', 3.02, 0.3]], lump: 0.1, turbo: 0.6, pops: 0.5 },
+  v8: { name: 'V8', voices: [['sawtooth', 1, 1], ['square', 0.5, 0.7], ['sawtooth', 0.75, 0.4], ['sawtooth', 2.01, 0.25]], lump: 0.6, turbo: 0, pops: 0.6 },
+  v8t: { name: 'Twin-turbo V8', voices: [['sawtooth', 1, 1], ['sawtooth', 2, 0.5], ['square', 4, 0.15], ['square', 0.5, 0.3]], lump: 0.2, turbo: 0.7, pops: 0.8 },
+  v10: { name: 'V10', voices: [['sawtooth', 1, 1], ['sawtooth', 2.5, 0.5], ['triangle', 5, 0.35]], lump: 0.05, turbo: 0, pops: 0.5 },
+  v12: { name: 'V12', voices: [['sawtooth', 1, 1], ['sawtooth', 2, 0.6], ['sawtooth', 3, 0.4], ['triangle', 6, 0.3]], lump: 0, turbo: 0, pops: 0.3 },
+  w16: { name: 'Quad-turbo W16', voices: [['sawtooth', 0.5, 1], ['square', 1, 0.6], ['sawtooth', 1.5, 0.5], ['sawtooth', 2.02, 0.3]], lump: 0.35, turbo: 1, pops: 0.5 },
+  ev: { name: 'Electric', voices: [['sine', 4, 0.6], ['sine', 8.03, 0.3], ['triangle', 12, 0.12]], lump: 0, turbo: 0, pops: 0 },
+};
+const ENGINE_OF = {
+  saif: 'four', markhor: 'four', toofan94: 'six', cheetah02: 'six', bavarm: 'v8', bavarc: 'six', zarb: 'flat6', markhorr: 'six', lahori: 'v8', khyber: 'v8', sitara: 'v8', saifv: 'v12',
+  sultangt: 'v12', sultans: 'v8', nawab: 'v12', badshah: 'v12', qila: 'v12', urano: 'v8t', pahar: 'v8', shaheen: 'v8t', shaheen12: 'v12', toofan: 'v12', cheetah: 'v8t', halqa: 'v10',
+  bijli: 'ev', burraq: 'w16', burraqj: 'v8t', uqab: 'v12',
+};
+const car = (id, name, cls, blurb, top, accel, grip, nitro, plate, voice, shape, look = {}) => ({ id, name, class: cls, blurb, top, accel, grip, nitro, plate, voice, engine: ENGINE_OF[id], shape, look });
 export const CARS = [
   car('saif', "Saif GT '89", 'Classic', 'Boxy 80s street sedan, rebuilt and turbocharged.', 300, 9, 25, 2.4, 'KHI 1989', 0.95,
-    { L: 4.2, W: 1.66, H: 1.36, hood: 0.27, deck: 0.2, rakeF: 1.1, rakeR: 0.8, nose: 0.1, belt: 0.88, wheel: 0.3, grille: 'bar', lamps: 'box', rear: 'box' }, { wing: 1, paint: 0 }),
+    { bow: 0.07, L: 4.2, W: 1.66, H: 1.36, hood: 0.27, deck: 0.2, rakeF: 1.1, rakeR: 0.8, nose: 0.1, belt: 0.88, wheel: 0.3, grille: 'bar', lamps: 'box', rear: 'box' }, { wing: 1, paint: 0 }),
   car('markhor', "Markhor RS '95", 'Classic', 'Rally-bred 90s sedan with the tall wing.', 325, 10.4, 29, 2.8, 'ISB 1995', 1.05,
-    { L: 4.35, W: 1.74, H: 1.38, hood: 0.28, deck: 0.19, rakeF: 1.3, rakeR: 1.0, nose: 0.14, belt: 0.88, wheel: 0.31, grille: 'bar', lamps: 'box', rear: 'box' }, { wing: 5, paint: 9, hood: 2, rimColor: 3 }),
+    { bow: 0.09, L: 4.35, W: 1.74, H: 1.38, hood: 0.28, deck: 0.19, rakeF: 1.3, rakeR: 1.0, nose: 0.14, belt: 0.88, wheel: 0.31, grille: 'bar', lamps: 'box', rear: 'box' }, { wing: 5, paint: 9, hood: 2, rimColor: 3 }),
   car('toofan94', "Toofan Turbo '94", 'Classic', '90s twin-turbo coupe. The tuner legend.', 345, 11.4, 30, 3.4, 'PSH 1994', 1.1,
     { L: 4.5, W: 1.8, H: 1.27, hood: 0.34, deck: 0.1, rakeF: 1.9, rakeR: 2.2, nose: 0.22, belt: 0.85, wheel: 0.32, grille: 'none', lamps: 'box', rear: 'round' }, { wing: 5, paint: 2 }),
   car('cheetah02', "Cheetah Z '02", 'Classic', '2000s sports coupe with a screaming six.', 340, 11.2, 31, 3.2, 'KHI 2002', 1.15,
@@ -117,7 +146,7 @@ export const CARS = [
   car('lahori', 'Lahori Stallion GT', 'Sport', 'Fastback muscle. Long bonnet, loud V8.', 330, 11.8, 28, 3.4, 'LHR 5000', 0.7,
     { L: 4.8, W: 1.92, H: 1.38, hood: 0.37, deck: 0.07, rakeF: 1.7, rakeR: 2.7, nose: 0.1, grille: 'bar', lamps: 'slit', rear: 'box' }, { paint: 9, livery: 1, second: 19, hood: 2, wing: 2 }),
   car('khyber', 'Khyber Jinn 800', 'Sport', 'Supercharged wide-body muscle saloon.', 338, 12.6, 27, 3.8, 'PSH 800', 0.65,
-    { L: 5.0, W: 1.96, H: 1.42, hood: 0.36, deck: 0.14, rakeF: 1.4, rakeR: 1.6, nose: 0.06, grille: 'bar', lamps: 'round', rear: 'bar' }, { paint: 11, hood: 2, fenders: 1, wing: 1, exhaust: 1 }),
+    { bow: 0.12, L: 5.0, W: 1.96, H: 1.42, hood: 0.36, deck: 0.14, rakeF: 1.4, rakeR: 1.6, nose: 0.06, grille: 'bar', lamps: 'round', rear: 'bar' }, { paint: 11, hood: 2, fenders: 1, wing: 1, exhaust: 1 }),
   car('sitara', 'Sitara GT-S', 'Sport', 'Long-nose German V8 grand tourer.', 345, 12.4, 31, 3.2, 'ISB 63', 0.75,
     { L: 4.55, W: 1.94, H: 1.29, hood: 0.42, deck: 0.04, rakeF: 1.9, rakeR: 2.4, nose: 0.14, belt: 0.86, haunch: 0.04, grille: 'oval', lamps: 'slit', rear: 'slit' }, { paint: 3, wing: 2 }),
   car('saifv', 'Saif Valour V12', 'Sport', 'British V12 grand tourer. Elegant and brutal.', 352, 12.2, 31, 3.4, 'KHI 007', 1.05,
@@ -126,42 +155,42 @@ export const CARS = [
   car('sultangt', 'Sultan Grand Tourer W12', 'Luxury', 'Hand-built British coupe: mesh grille, four round lamps.', 340, 11.6, 29, 3.6, 'LHR 12', 0.8,
     { L: 4.85, W: 1.96, H: 1.4, hood: 0.34, deck: 0.09, rakeF: 1.5, rakeR: 2.4, nose: 0.06, belt: 0.93, haunch: 0.05, wheel: 0.37, grille: 'oval', lamps: 'quad', rear: 'round' }, { paint: 6, finish: 1, rims: 2, wing: 0 }),
   car('sultans', 'Sultan Flying Saloon', 'Luxury', 'The fastest drawing room on four wheels.', 335, 11, 28, 3.6, 'ISB 1', 0.8,
-    { L: 5.3, W: 1.98, H: 1.48, hood: 0.3, deck: 0.16, rakeF: 1.3, rakeR: 1.4, nose: 0.05, belt: 0.95, wheel: 0.37, grille: 'oval', lamps: 'quad', rear: 'box' }, { paint: 10, finish: 1, rims: 2, wing: 0 }),
+    { bow: 0.14, L: 5.3, W: 1.98, H: 1.48, hood: 0.3, deck: 0.16, rakeF: 1.3, rakeR: 1.4, nose: 0.05, belt: 0.95, wheel: 0.37, grille: 'oval', lamps: 'quad', rear: 'box' }, { paint: 10, finish: 1, rims: 2, wing: 0 }),
   car('nawab', 'Nawab Shahi', 'Luxury', 'Royal limousine with the tall chrome temple grille.', 320, 10.2, 26, 4, 'LHR 786', 0.6,
-    { L: 5.8, W: 2.02, H: 1.64, hood: 0.3, deck: 0.15, rakeF: 0.9, rakeR: 0.7, nose: 0.02, belt: 1.04, ride: 0.19, wheel: 0.4, grille: 'tall', lamps: 'box', rear: 'box' }, { paint: 24, livery: 2, second: 21, rims: 5, wing: 0 }),
+    { bow: 0.08, L: 5.8, W: 2.02, H: 1.64, hood: 0.3, deck: 0.15, rakeF: 0.9, rakeR: 0.7, nose: 0.02, belt: 1.04, ride: 0.19, wheel: 0.4, grille: 'tall', lamps: 'box', rear: 'box' }, { paint: 24, livery: 2, second: 21, rims: 5, wing: 0 }),
   car('badshah', 'Badshah Coupe', 'Luxury', 'Two-door royal fastback. Silent, then savage.', 330, 11, 27, 4, 'KHI 1', 0.6,
-    { L: 5.3, W: 1.96, H: 1.5, hood: 0.33, deck: 0.05, rakeF: 1.2, rakeR: 2.6, nose: 0.02, belt: 1.0, wheel: 0.4, grille: 'tall', lamps: 'box', rear: 'box' }, { paint: 11, livery: 4, second: 21, rims: 5, wing: 0 }),
+    { bow: 0.1, L: 5.3, W: 1.96, H: 1.5, hood: 0.33, deck: 0.05, rakeF: 1.2, rakeR: 2.6, nose: 0.02, belt: 1.0, wheel: 0.4, grille: 'tall', lamps: 'box', rear: 'box' }, { paint: 11, livery: 4, second: 21, rims: 5, wing: 0 }),
 
   car('qila', 'Nawab Qila', 'SUV', 'The royal fortress: a limousine on stilts.', 300, 10.4, 25, 4, 'ISB 4X4', 0.6,
-    { L: 5.3, W: 2.02, H: 1.82, hood: 0.27, deck: 0, rakeF: 0.8, rakeR: 0.35, nose: 0.02, belt: 1.16, ride: 0.26, wheel: 0.42, grille: 'tall', lamps: 'box', rear: 'box' }, { paint: 19, rims: 5, wing: 0 }),
+    { bow: 0.07, L: 5.3, W: 2.02, H: 1.82, hood: 0.27, deck: 0, rakeF: 0.8, rakeR: 0.35, nose: 0.02, belt: 1.16, ride: 0.26, wheel: 0.42, grille: 'tall', lamps: 'box', rear: 'box' }, { paint: 19, rims: 5, wing: 0 }),
   car('urano', 'Toofan Urano', 'SUV', 'Italian super SUV with supercar manners.', 325, 12.2, 29, 3.6, 'KHI 650', 0.85,
     { L: 5.1, W: 2.0, H: 1.62, hood: 0.27, deck: 0, rakeF: 1.3, rakeR: 1.1, nose: 0.1, belt: 1.08, ride: 0.23, wheel: 0.42, grille: 'slim', lamps: 'slit', rear: 'slit' }, { paint: 3, wing: 1, front: 1 }),
   car('pahar', 'Sitara Pahar 4x4', 'SUV', 'Square-cut mountain climber with a twin-turbo V8.', 290, 11.4, 25, 3.4, 'GLT 4444', 0.7,
-    { L: 4.8, W: 1.96, H: 1.95, hood: 0.27, deck: 0, rakeF: 0.25, rakeR: 0.05, nose: 0, belt: 1.22, ride: 0.3, wheel: 0.42, grille: 'bar', lamps: 'round', rear: 'box' }, { paint: 16, finish: 3, rims: 4, wing: 0, rimColor: 1 }),
+    { bow: 0.04, L: 4.8, W: 1.96, H: 1.95, hood: 0.27, deck: 0, rakeF: 0.25, rakeR: 0.05, nose: 0, belt: 1.22, ride: 0.3, wheel: 0.42, grille: 'bar', lamps: 'round', rear: 'box' }, { paint: 16, finish: 3, rims: 4, wing: 0, rimColor: 1 }),
 
   car('shaheen', 'Shaheen Rosso V8', 'Supercar', 'Mid-engined Italian thoroughbred in racing red.', 370, 14, 34, 3.6, 'LHR 488', 1.35,
-    { L: 4.6, W: 1.96, H: 1.2, hood: 0.25, deck: 0.16, rakeF: 2.4, rakeR: 2.8, nose: 0.3, belt: 0.82, ride: 0.13, wheel: 0.36, haunch: 0.05, mid: true, grille: 'slim', lamps: 'slit', rear: 'round' }, { paint: 0, front: 1, rear: 1, wing: 1, caliper: 1 }),
+    { bow: 0.26, L: 4.6, W: 1.96, H: 1.2, hood: 0.25, deck: 0.16, rakeF: 2.4, rakeR: 2.8, nose: 0.3, belt: 0.82, ride: 0.13, wheel: 0.36, haunch: 0.05, mid: true, grille: 'slim', lamps: 'slit', rear: 'round' }, { paint: 0, front: 1, rear: 1, wing: 1, caliper: 1 }),
   car('shaheen12', 'Shaheen Dodici', 'Supercar', 'Front-engined Italian V12. Opera at 9,000 rpm.', 378, 13.6, 33, 3.6, 'LHR 812', 1.4,
     { L: 4.66, W: 1.97, H: 1.27, hood: 0.41, deck: 0.05, rakeF: 2.1, rakeR: 2.6, nose: 0.2, belt: 0.85, ride: 0.14, wheel: 0.36, haunch: 0.05, grille: 'oval', lamps: 'slit', rear: 'round' }, { paint: 3, rear: 1, wing: 1, exhaust: 1 }),
   car('toofan', 'Toofan Aventa V12', 'Supercar', 'Razor-edged Italian wedge. Pure drama.', 385, 14.4, 34, 3.8, 'KHI 770', 1.25,
-    { L: 4.8, W: 2.03, H: 1.14, hood: 0.22, deck: 0.2, rakeF: 3.0, rakeR: 3.0, nose: 0.3, belt: 0.78, ride: 0.12, wheel: 0.36, haunch: 0.04, mid: true, grille: 'slim', lamps: 'slit', rear: 'slit' }, { paint: 4, front: 2, rear: 2, wing: 3, exhaust: 2 }),
+    { bow: 0.26, L: 4.8, W: 2.03, H: 1.14, hood: 0.22, deck: 0.2, rakeF: 3.0, rakeR: 3.0, nose: 0.3, belt: 0.78, ride: 0.12, wheel: 0.36, haunch: 0.04, mid: true, grille: 'slim', lamps: 'slit', rear: 'slit' }, { paint: 4, front: 2, rear: 2, wing: 3, exhaust: 2 }),
   car('cheetah', 'Cheetah LT', 'Supercar', 'British lightweight longtail. Surgical.', 380, 14.8, 36, 3.6, 'ISB 765', 1.3,
-    { L: 4.6, W: 1.93, H: 1.19, hood: 0.24, deck: 0.15, rakeF: 2.5, rakeR: 2.8, nose: 0.3, belt: 0.8, ride: 0.12, wheel: 0.36, mid: true, grille: 'slim', lamps: 'slit', rear: 'bar' }, { paint: 2, front: 1, rear: 2, wing: 3, exhaust: 2 }),
+    { bow: 0.26, L: 4.6, W: 1.93, H: 1.19, hood: 0.24, deck: 0.15, rakeF: 2.5, rakeR: 2.8, nose: 0.3, belt: 0.8, ride: 0.12, wheel: 0.36, mid: true, grille: 'slim', lamps: 'slit', rear: 'bar' }, { paint: 2, front: 1, rear: 2, wing: 3, exhaust: 2 }),
   car('halqa', 'Halqa V10', 'Supercar', 'Everyday German supercar with a howling V10.', 365, 13.8, 34, 3.4, 'RWP 10', 1.3,
-    { L: 4.43, W: 1.94, H: 1.24, hood: 0.25, deck: 0.15, rakeF: 2.3, rakeR: 2.6, nose: 0.24, belt: 0.84, ride: 0.14, wheel: 0.36, mid: true, grille: 'bar', lamps: 'slit', rear: 'slit' }, { paint: 22, finish: 3, rear: 1, wing: 1 }),
+    { bow: 0.26, L: 4.43, W: 1.94, H: 1.24, hood: 0.25, deck: 0.15, rakeF: 2.3, rakeR: 2.6, nose: 0.24, belt: 0.84, ride: 0.14, wheel: 0.36, mid: true, grille: 'bar', lamps: 'slit', rear: 'slit' }, { paint: 22, finish: 3, rear: 1, wing: 1 }),
   car('bijli', 'Bijli EV-R', 'Supercar', 'Four-motor electric missile. Silent launch, instant torque.', 395, 16, 33, 3, 'KHI EV', 2.2,
-    { L: 4.75, W: 1.99, H: 1.21, hood: 0.25, deck: 0.13, rakeF: 2.5, rakeR: 2.9, nose: 0.28, belt: 0.82, ride: 0.13, wheel: 0.36, mid: true, ev: true, grille: 'none', lamps: 'slit', rear: 'bar' }, { paint: 8, finish: 2, glow: 1, wing: 2 }),
+    { bow: 0.26, L: 4.75, W: 1.99, H: 1.21, hood: 0.25, deck: 0.13, rakeF: 2.5, rakeR: 2.9, nose: 0.28, belt: 0.82, ride: 0.13, wheel: 0.36, mid: true, ev: true, grille: 'none', lamps: 'slit', rear: 'bar' }, { paint: 8, finish: 2, glow: 1, wing: 2 }),
 
   car('burraq', 'Burraq W16', 'Hypercar', 'Sixteen cylinders, four turbos, two-tone majesty.', 480, 15.6, 34, 4.4, 'KHI 1500', 0.85,
-    { L: 4.55, W: 2.03, H: 1.21, hood: 0.25, deck: 0.14, rakeF: 2.3, rakeR: 2.6, nose: 0.26, belt: 0.84, ride: 0.12, wheel: 0.37, haunch: 0.05, mid: true, grille: 'oval', lamps: 'slit', rear: 'bar' }, { paint: 9, livery: 2, second: 24, rear: 2, wing: 2, exhaust: 2 }),
+    { bow: 0.26, L: 4.55, W: 2.03, H: 1.21, hood: 0.25, deck: 0.14, rakeF: 2.3, rakeR: 2.6, nose: 0.26, belt: 0.84, ride: 0.12, wheel: 0.37, haunch: 0.05, mid: true, grille: 'oval', lamps: 'slit', rear: 'bar' }, { paint: 9, livery: 2, second: 24, rear: 2, wing: 2, exhaust: 2 }),
   car('burraqj', 'Burraq Jet RS', 'Hypercar', 'Swedish-style top speed monster with a giant wing.', 500, 16, 36, 4.5, 'ISB 500', 1.2,
-    { L: 4.6, W: 2.03, H: 1.2, hood: 0.24, deck: 0.16, rakeF: 2.6, rakeR: 2.8, nose: 0.28, belt: 0.82, ride: 0.11, wheel: 0.37, mid: true, grille: 'slim', lamps: 'slit', rear: 'slit' }, { paint: 19, livery: 1, second: 2, front: 2, rear: 2, wing: 4, skirts: 2, exhaust: 2 }),
+    { bow: 0.26, L: 4.6, W: 2.03, H: 1.2, hood: 0.24, deck: 0.16, rakeF: 2.6, rakeR: 2.8, nose: 0.28, belt: 0.82, ride: 0.11, wheel: 0.37, mid: true, grille: 'slim', lamps: 'slit', rear: 'slit' }, { paint: 19, livery: 1, second: 2, front: 2, rear: 2, wing: 4, skirts: 2, exhaust: 2 }),
   car('uqab', 'Uqab Zenith', 'Hypercar', 'Le Mans racer with number plates. Lives in corners.', 455, 15.8, 40, 4, 'LHR 24', 1.45,
-    { L: 4.7, W: 2.0, H: 1.12, hood: 0.22, deck: 0.18, rakeF: 2.8, rakeR: 3.0, nose: 0.3, belt: 0.76, ride: 0.1, wheel: 0.36, mid: true, grille: 'slim', lamps: 'slit', rear: 'bar' }, { paint: 6, finish: 3, front: 2, rear: 2, wing: 4, skirts: 2, hood: 1, roof: 1 }),
+    { bow: 0.26, L: 4.7, W: 2.0, H: 1.12, hood: 0.22, deck: 0.18, rakeF: 2.8, rakeR: 3.0, nose: 0.3, belt: 0.76, ride: 0.1, wheel: 0.36, mid: true, grille: 'slim', lamps: 'slit', rear: 'bar' }, { paint: 6, finish: 3, front: 2, rear: 2, wing: 4, skirts: 2, hood: 1, roof: 1 }),
 ];
 
 export const DEFAULT_BUILD = {
-  paint: 0, finish: 0, livery: 0, second: 24, front: 0, skirts: 0, rear: 0, wing: 1, hood: 0, roof: 0, fenders: 0, exhaust: 0, ride: 0,
+  paint: 0, finish: 0, livery: 0, second: 24, wrap: 0, plateStyle: 0, front: 0, skirts: 0, rear: 0, wing: 1, hood: 0, roof: 0, fenders: 0, exhaust: 0, ride: 0,
   rims: 0, rimColor: 0, caliper: 0, tyres: 0, lamps: 0, tint: 0, glow: 0, flame: 0,
   engine: 0, turbo: 0, tyreGrip: 0, brakes: 0, nitroKit: 0, weight: 0,
 };
@@ -297,7 +326,7 @@ export const MODES = {
   speedtrap: { name: 'Speed trap', goal: 'Hit the four speed traps of each lap flat out', lapped: true },
   rush: { name: 'Highway rush', goal: 'Weave through traffic at speed: near misses build the combo and the score', timed: 120 },
   trial: { name: 'Time trial', goal: 'Set your best lap on an empty road' },
-  free: { name: 'Free drive', goal: 'Cruise with traffic, no rules' },
+  free: { name: 'Free ride', goal: 'Cruise the map: sound the horn under a gate to start its event, mind the speed cameras, lose the police' },
 };
 
 // Star targets of the score modes: drift points, vehicles overtaken, share of top speed held through the traps, rush score.
@@ -369,14 +398,15 @@ export const ACHIEVEMENTS = [
   ['Photographer', 'Save 5 photos in photo mode', (s) => s.photos >= 5], ['Regular', 'Complete 7 daily challenges', (s) => s.dailies >= 7],
   ['High roller', 'Score 50,000 in one event', (s) => s.bestScore >= 50000], ['Untouchable', 'Reach a x10 combo', (s) => s.bestCombo >= COMBO_MAX],
   ['Rocket start', '10 perfect starts', (s) => s.perfectStarts >= 10], ['Slipstreamer', 'Draft for 5 minutes in total', (s) => s.draft >= 300],
+  ['On a roll', 'Clear all daily tasks 3 days running', (s) => s.bestStreak >= 3],
 ].map(([name, text, test]) => ({ name, text, test }));
 
 // Photo mode looks: [name, CSS filter].
 export const PHOTO_FILTERS = [['Natural', 'none'], ['Warm', 'sepia(0.35) saturate(1.3)'], ['Vivid', 'saturate(1.6) contrast(1.1)'], ['Cool', 'hue-rotate(-12deg) saturate(1.1) brightness(1.05)'], ['Noir', 'grayscale(1) contrast(1.2)']];
 
 // Shown on the title screen; raise it with every release (and the ?v= on the style sheet link in index.html).
-export const VERSION = '0.7.1';
-export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper'];
+export const VERSION = '0.8.0';
+export const CAMERAS = ['Chase', 'Far chase', 'Bonnet', 'Bumper', 'Cockpit'];
 export const POLICE_CAR = 'bavarm';
 
 export const byId = (list, id) => list.find((item) => item.id === id);

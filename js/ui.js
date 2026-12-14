@@ -1,6 +1,8 @@
-import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, TIMES, WEATHERS, CHAPTERS, EVENTS, MODES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, ACHIEVEMENTS, CAMERAS, DAILY_BONUS, VERSION,
+import { CARS, CLASSES, DRIVERS, RIVALS, TRACKS, TIMES, WEATHERS, CHAPTERS, EVENTS, MODES, DIFFICULTY, BUILD_OPTIONS, BUILD_TABS, ACHIEVEMENTS, CAMERAS, ENGINES, DAILY_BONUS, VERSION,
   tunedStats, rating, eventPrize, customEvent, dailyEvent, weatherChoices, levelOf, byId } from './data.js';
 import { save, persist, buildOf } from './save.js';
+import { BOARDS, table } from './boards.js';
+import { taskProgress } from './daily.js';
 
 const $ = (id) => document.getElementById(id);
 const STATS = [['Top speed', 'top', 520, ' km/h'], ['Acceleration', 'accel', 19, ''], ['Handling', 'grip', 43, ''], ['Nitro', 'nitro', 6.2, ' s']];
@@ -29,6 +31,7 @@ export function show(id) {
   if (id === 'event') renderEvent();
   if (id === 'rivals') renderRivals();
   if (id === 'profile') renderProfile();
+  if (id === 'boards') renderBoards();
 }
 
 function renderDrivers() {
@@ -55,11 +58,17 @@ function renderProfile() {
   $('awardList').innerHTML = ACHIEVEMENTS.map((a) => `<div class="card ${a.test(s) ? 'on' : 'dull'}"><span class="tag">${a.test(s) ? '✓' : ''}</span><h3>${a.name}</h3><p>${a.text}</p></div>`).join('');
 }
 
+function renderBoards() {
+  const form = $('boardForm').elements, board = BOARDS.find((b) => b.id === form.board.value);
+  $('boardTable').innerHTML = table(board.id, form.track.value).map((row) =>
+    `<tr class="${row.me ? 'me' : ''}"><td>${row.place}</td><td>${row.name}</td><td>${row.car}</td><td>${board.lower ? formatTime(row.value) : row.value.toLocaleString()}</td></tr>`).join('');
+}
+
 function renderGarage() {
   const car = CARS[viewed], build = buildOf(car), stats = tunedStats(car, build);
   $('carClasses').innerHTML = CLASSES.map((name) => `<button data-class="${name}" class="${name === car.class ? 'on' : ''}">${name}</button>`).join('');
   $('carName').textContent = car.name;
-  $('carBlurb').textContent = `${car.class} · Rating ${rating(stats)} · ${car.blurb}`;
+  $('carBlurb').textContent = `${car.class} · ${ENGINES[car.engine].name} · Rating ${rating(stats)} · ${car.blurb}`;
   $('carStats').innerHTML = STATS.map(([label, key, max, unit]) =>
     `<span>${label}</span><div class="bar"><i style="width:${(stats[key] / max) * 100}%"></i></div><span>${Math.round(stats[key] * 10) / 10}${unit}</span>`).join('');
   $('buildTabs').innerHTML = BUILD_TABS.map((tab) => `<button data-tab="${tab}" class="${tab === buildTab ? 'on' : ''}">${tab}</button>`).join('');
@@ -90,7 +99,12 @@ function renderEvent() {
       <h3>${MODES[daily.mode].name}</h3><p>${eventLine(daily)}</p><p>${MODES[daily.mode].goal}</p>
       <p class="perk">${DAILY_BONUS}x prize today</p>
     </button></div>`;
-  $('stageList').innerHTML = challenge + CHAPTERS.map((chapter) => `<h3>${chapter.name}</h3><div class="cards">${chapter.events.map((e) => {
+  const tasks = `<h3>Daily tasks${save.tasks.streak && save.tasks.cleared ? ` · ${save.tasks.streak} day streak` : ''}</h3><div class="cards">${taskProgress(today()).map((task) => `<div class="card ${task.paid ? 'on' : ''}">
+      <span class="tag">${task.paid ? '✓' : `${Math.floor(task.done * 100)}%`}</span>
+      <h3>${task.text}</h3><div class="bar"><i style="width:${task.done * 100}%"></i></div>
+      <p class="perk">${task.reward.toLocaleString()} credits</p>
+    </div>`).join('')}</div>`;
+  $('stageList').innerHTML = challenge + tasks + CHAPTERS.map((chapter) => `<h3>${chapter.name}</h3><div class="cards">${chapter.events.map((e) => {
     const k = index++;
     return `<button class="card" data-event="${k}">
       <span class="tag">${stars(save.stars[k] ?? 0)}</span>
@@ -109,6 +123,10 @@ export function initUI(callbacks) {
   form.kind.innerHTML = QUICK_MODES.map((id) => `<option value="${id}">${MODES[id].name}</option>`).join('');
   form.light.innerHTML = Object.entries(TIMES).map(([id, time]) => `<option value="${id}">${time.name}</option>`).join('');
   form.kind.onchange = form.track.onchange = renderEvent;
+  const boards = $('boardForm').elements;
+  boards.track.innerHTML = form.track.innerHTML;
+  boards.board.innerHTML = BOARDS.map((board) => `<option value="${board.id}">${board.name}</option>`).join('');
+  boards.track.onchange = boards.board.onchange = renderBoards;
   $('view').innerHTML = CAMERAS.map((name, k) => `<option value="${k}">${name}</option>`).join('');
   for (const id of ['volume', 'music', 'quality', 'units', 'view', 'steering', 'tilt']) $(id).value = save[id];
   for (const id of ['autoGas', 'vibrate', 'mirror']) $(id).value = save[id] ? '1' : '0';
@@ -330,6 +348,7 @@ export function drawHud(h, dots, hint) {
   $('hud').classList.toggle('boost', h.boost);
   $('hud').classList.toggle('draft', h.draft);
   $('hud').classList.toggle('bend', h.bend);
+  if (h.flash) $('hudFlash').animate([{ opacity: 0.85 }, { opacity: 0 }], 450);
   drawDial(h.rpm, h.nitro, h.boost, h.zone, distance);
   drawMinimap(dots);
 }

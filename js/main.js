@@ -7,7 +7,10 @@ import { Post } from './post.js';
 import { viewSize, dragOf, fitPage } from './screen.js';
 import { initInput, readInput, requestTilt, lockLandscape, controlsHint, driftHint } from './input.js';
 import { startAudio, setVolume, setMusic, driveAudio, silence } from './audio.js';
-import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime } from './ui.js';
+import { initUI, show, drawHud, showResults, setMinimap, careerEvent, formatTime, today } from './ui.js';
+import { BOARDS, record } from './boards.js';
+import { bankTasks } from './daily.js';
+import { drawLens } from './lens.js';
 
 const QUALITY = { low: 0.6, medium: 1, high: Math.min(devicePixelRatio, 2) };
 const SHADOW_SIZE = { low: 1024, medium: 2048, high: 4096 };
@@ -62,7 +65,9 @@ function watchSpeed(seconds) {
   probe = { frames: 0, time: 0 };
 }
 
+// Free ride has no finish, so what was done in it is banked when the player leaves.
 function endRace() {
+  if (race && !reported && config.mode === 'free') report(false);
   race?.dispose();
   race = null;
   silence();
@@ -73,7 +78,7 @@ function start(next) {
   config = next;
   const car = byId(CARS, save.car);
   ghost = config.mode === 'trial' ? loadGhost(config.track) : null;
-  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), { shadowSize: SHADOW_SIZE[save.quality], autoGas: save.autoGas, vibrate: save.vibrate, mirror: save.mirror, view: save.view, ghost });
+  race = new Race(renderer, config, byId(DRIVERS, save.driver), car, buildOf(car), { shadowSize: SHADOW_SIZE[save.quality], autoGas: save.autoGas, vibrate: save.vibrate, mirror: save.mirror, view: save.view, ghost, launch: start });
   setMinimap(race.track);
   paused = reported = false;
   document.body.classList.toggle('drag', config.mode === 'drag');
@@ -126,13 +131,14 @@ function snap() {
   persist();
 }
 
-// Turns the finished event into stars, credits, XP, lifetime stats and any newly earned achievements.
-function report() {
+// Turns the finished event into stars, credits, XP, lifetime stats, leaderboard entries, daily tasks and any newly
+// earned achievements. results: show the results screen.
+function report(results = true) {
   reported = true;
   silence();
   const outcome = race.result(), { tally, score, combo, bestLap: best } = race.player, career = config.event !== undefined, daily = config.daily !== undefined, stats = save.stats;
   const earned = new Set(ACHIEVEMENTS.filter((a) => a.test(stats))), levelBefore = levelOf(save.xp), scored = !['trial', 'free'].includes(config.mode);
-  const prize = scored ? (career ? eventPrize(config.event, outcome.stars) : QUICK_PRIZE * outcome.stars) * (daily ? DAILY_BONUS : 1) + Math.round(score / 40) : 0;
+  const prize = (scored ? (career ? eventPrize(config.event, outcome.stars) : QUICK_PRIZE * outcome.stars) * (daily ? DAILY_BONUS : 1) : 0) + (config.mode === 'trial' ? 0 : Math.round(score / 40));
   const xp = scored ? 100 + outcome.stars * 150 + Math.round(score / 80) : 20;
   if (career) save.stars[config.event] = Math.max(save.stars[config.event] ?? 0, outcome.stars);
   if (daily) {
@@ -141,13 +147,14 @@ function report() {
     save.daily.stars = Math.max(save.daily.stars, outcome.stars);
   }
   if (race.ghost && race.ghost.best !== ghost) storeGhost(config.track, race.ghost.best);
-  const key = `${config.track}-${config.light}`, record = Math.min(save.bestLap[key] ?? Infinity, best ?? Infinity);
-  if (Number.isFinite(record)) save.bestLap[key] = record;
+  const key = `${config.track}-${config.light}`, lapRecord = Math.min(save.bestLap[key] ?? Infinity, best ?? Infinity);
+  if (Number.isFinite(lapRecord)) save.bestLap[key] = lapRecord;
   save.credits += prize;
   save.xp += xp;
   stats.events++;
   stats.wins += outcome.place === 1 ? 1 : 0;
-  stats.escapes += config.mode === 'pursuit' && outcome.stars ? 1 : 0;
+  const escapes = tally.escapes + (config.mode === 'pursuit' && outcome.stars ? 1 : 0), carName = byId(CARS, save.car).name;
+  stats.escapes += escapes;
   stats.dragWins += config.mode === 'drag' && outcome.place === 1 ? 1 : 0;
   stats.weather += config.weather === 'clear' ? 0 : 1;
   stats.topSpeed = Math.max(stats.topSpeed, tally.topSpeed);
@@ -156,14 +163,20 @@ function report() {
   stats.distance += tally.distance / 1000;
   stats.stars = Object.values(save.stars).reduce((sum, count) => sum + count, 0);
   for (const name of ['nearMisses', 'drift', 'takedowns', 'perfectStarts', 'draft']) stats[name] += tally[name];
+  // Leaderboards: each result that makes the player's best on this map is entered and its place reported.
+  const entries = [['lap', best], ['speed', Math.round(tally.topSpeed)], ['rush', config.mode === 'rush' ? Math.round(score) : 0], ['drift', config.mode === 'drift' ? Math.round(tally.drift) : 0]];
+  const places = entries.filter(([, value]) => value).map(([board, value]) => [board, record(board, config.track, value, carName)]).filter(([, place]) => place);
+  const tasks = bankTasks(today(), { ...tally, distance: tally.distance / 1000, escapes, events: 1, wins: outcome.place === 1 ? 1 : 0, score });
   persist();
+  if (!results) return;
   const order = race.standings(), awards = ACHIEVEMENTS.filter((a) => a.test(stats) && !earned.has(a)).map((a) => `Achievement: ${a.name}`);
   showResults({
     title: outcome.title, starCount: scored ? outcome.stars : null,
     rows: order.length > 1 ? order.map((r, k) => ({ place: k + 1, name: r.name, car: r.car, time: r.outAt !== undefined ? 'Out' : r.finish !== null ? formatTime(r.finish) : config.mode === 'elimination' ? 'Winner' : 'Racing', me: r.isPlayer })) : [],
     lines: [prize ? `+${prize.toLocaleString()} credits` : '', `+${xp} XP`, levelOf(save.xp) > levelBefore ? `Driver level ${levelOf(save.xp)}` : '', score ? `Score ${Math.round(score).toLocaleString()}` : '', combo.best > 1 ? `Best combo x${combo.best}` : '',
       tally.nearMisses ? `${tally.nearMisses} near misses` : '', tally.takedowns ? `${tally.takedowns} takedowns` : '', `Top speed ${Math.round(tally.topSpeed)} km/h`,
-      best ? `Best lap ${formatTime(best)}` : '', Number.isFinite(record) ? `Map record ${formatTime(record)}` : '', ...awards].filter(Boolean),
+      best ? `Best lap ${formatTime(best)}` : '', Number.isFinite(lapRecord) ? `Map record ${formatTime(lapRecord)}` : '',
+      ...places.map(([board, place]) => `Leaderboard: P${place} for ${byId(BOARDS, board).name.toLowerCase()}`), ...tasks, ...awards].filter(Boolean),
     canNext: career && outcome.stars > 0 && config.event + 1 < EVENTS.length,
   });
 }
@@ -173,7 +186,7 @@ function dots() {
   return [
     ...race.pickups.filter((can) => can.mesh.visible).map((can) => ({ mesh: can.mesh, color: '#37c8ff', size: 2 })),
     ...race.racers.filter((r) => !r.isPlayer && r.outAt === undefined).map((r) => ({ mesh: r.mesh, color: '#d8243c', size: 3.5 })),
-    ...race.cops.map((cop) => ({ mesh: cop.mesh, color: '#3d7bff', size: 4 })),
+    ...[...race.cops, ...race.blocks.filter((block) => block.outAt === undefined)].map((cop) => ({ mesh: cop.mesh, color: '#3d7bff', size: 4 })),
     { mesh: race.player.mesh, color: '#f2b705', size: 5 },
   ];
 }
@@ -189,6 +202,7 @@ function frame(now) {
         const hud = race.hud();
         drawHud(hud, dots(), config.mode === 'drag' ? '' : race.state === 'countdown' ? controlsHint() : hud.learn ? driftHint() : '');
         driveAudio(race.sound(hud.rpm));
+        drawLens(dt, hud.wet, Math.min(1, hud.kmh / 300), hud.inside);
         if (race.state === 'finished' && race.clock - race.player.finish > RESULTS_DELAY) report();
       }
     }
